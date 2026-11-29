@@ -306,8 +306,17 @@ export const getStream = async (item: WAMediaUpload, opts?: RequestInit & { maxC
 		return { stream: toReadable(item), type: 'buffer' } as const
 	}
 
+	if (!item || typeof item !== 'object') {
+		throw new TypeError('Invalid media upload: expected a Buffer, readable stream, or { url } source.')
+	}
+
 	if ('stream' in item) {
+		if (!item.stream) throw new TypeError('Invalid media upload: stream source is empty.')
 		return { stream: item.stream, type: 'readable' } as const
+	}
+
+	if (!('url' in item) || item.url === undefined || item.url === null || item.url === '') {
+		throw new TypeError('Invalid media upload: media URL is missing. The caller supplied an empty media source.')
 	}
 
 	const urlStr = item.url.toString()
