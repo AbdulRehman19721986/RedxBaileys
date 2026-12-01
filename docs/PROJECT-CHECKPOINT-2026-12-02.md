@@ -21,7 +21,7 @@
 ## Current implementation
 - Added an isolated Go module under `universal/`, pinned to whatsmeow revision `189ca997a8a88e0ae1b8849164a953993a8053ea`.
 - Added SQLite-backed Go session storage and a Go client wrapper.
-- Added a JSON Lines sidecar process supporting open, connect, phone pairing, text send, status, disconnect, and close.
+- Added a JSON Lines sidecar process supporting open, connect, phone pairing, text send, status, disconnect, and close; its input/output are injectable for CLI integration tests.
 - Added Node `GoEngineClient` process adapter and exported it from the package entry point.
 - Added a basic incoming message event envelope with View Once, View Once V2 and View Once V2 Extension flags.
 - Configured the Go engine's shared whatsmeow device profile to match REDX's Android-phone companion registration profile; initialization is guarded by sync.Once for concurrent sessions.
@@ -31,7 +31,9 @@
 - Added an ordered-drain regression test and an event-queue allocation benchmark; CI now includes the benchmark step.
 - Expanded the architecture contract around low-RAM, latency, heap profiling, byte-weighted backpressure, and binary media transport. No performance multiplier or RAM target is claimed without measurements.
 - Added API parity inventory, architecture, README preview and third-party license notice.
-- Added GitHub Actions checks for Go and Node builds.
+- Added GitHub Actions checks for Go and Node builds, Go race detection, coverage, vet, event-queue benchmark, compiled CLI smoke test, and TypeScript package build.
+- Added an initial native Go SDK facade under universal/sdk and a runnable example under universal/examples/native-go.
+- Added explicit protocolVersion: 1 negotiation to the local JSONL IPC protocol; the Node adapter rejects incompatible sidecar frames and fails pending requests rather than leaving them to time out.
 - Existing `makeWASocket` remains unchanged and is still the production default.
 
 ## Verification
@@ -52,7 +54,7 @@
 8. MPL-2.0 compliance must be reviewed before distributing the Go engine; preserve upstream notices and source availability obligations.
 
 ## Next steps
-1. Verify latest Go test, vet, sidecar build and event-queue benchmark workflow.
+1. Verify expanded CI run 46774124522, including race detector, coverage and compiled CLI smoke test.
 2. Add a native Go SDK usage example and integration fixtures.
 3. Design a legal/maintainable whatsmeow fork or patch path for REDX custom pairing code and Android/View Once protocol parity.
 4. Implement binary-safe media transport; do not base64 large media through JSON.
@@ -75,3 +77,12 @@
 - User clarified that the target is not only a Go WhatsApp connection engine: inbound message handling, outbound message handling, session connect/reconnect, and protocol-backed WhatsApp APIs should also move into Go for lower RAM and latency.
 - Added docs/GO-FIRST-BACKEND-MIGRATION.md describing target architecture, module priorities, Node compatibility SDK, native Go SDK, binary IPC, compatibility gates and reproducible performance benchmarks.
 - This is a staged migration. The existing TypeScript makeWASocket remains the production implementation until full API/event/session parity is proven. The current Go sidecar is still only a small control-plane prototype.
+
+
+## Latest batch additions (2026-12-02)
+- CLI test seam: run(io.Reader, io.Writer) now enables deterministic JSONL integration tests without launching a real WhatsApp connection.
+- CLI integration coverage: open/status/close lifecycle, malformed JSON, missing session, unknown method and unsupported IPC protocol version.
+- Native Go SDK: sdk.NewClient, Connect, PairPhone, SendText, Status, Disconnect and Close; includes persistent-session test and example program.
+- Versioned IPC: requests and responses carry protocol version 1; Node SDK includes the version and rejects incompatible frames.
+- CI expanded with go test -race ./..., go test -cover ./..., and an executable sidecar smoke test after build.
+- These are foundational SDK/CLI improvements only. Rich message builders, buttons/lists/polls, media transport, full event/API parity, custom REDX pairing integration and View Once .vv parity remain incomplete.
