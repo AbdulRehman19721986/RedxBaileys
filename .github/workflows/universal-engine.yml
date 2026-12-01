@@ -52,55 +52,7 @@ jobs:
 
       - name: Benchmark event queue
         working-directory: universal
-        run: go test -run '^
-      - name: Build sidecar
-        working-directory: universal
-        run: go build -trimpath -ldflags="-s -w" -o ../redx-engine ./cmd/redx-engine
-
-  node-adapter:
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Set up Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-
-      - name: Enable Yarn
-        run: corepack enable
-
-      - name: Install dependencies
-        run: yarn install --no-immutable
-
-      - name: Build TypeScript package
-        run: yarn build
- -bench '^BenchmarkEventQueueDispatch
-      - name: Build sidecar
-        working-directory: universal
-        run: go build -trimpath -ldflags="-s -w" -o ../redx-engine ./cmd/redx-engine
-
-  node-adapter:
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Set up Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-
-      - name: Enable Yarn
-        run: corepack enable
-
-      - name: Install dependencies
-        run: yarn install --no-immutable
-
-      - name: Build TypeScript package
-        run: yarn build
- -benchmem ./engine
+        run: go test -run '^$' -bench '^BenchmarkEventQueueDispatch$' -benchmem ./engine
 
       - name: Build sidecar
         working-directory: universal
