@@ -48,6 +48,8 @@ type Client struct {
 	eventMu sync.Mutex
 	eventStopping bool
 	eventWG sync.WaitGroup
+	qrReady chan struct{}
+	qrReadyOnce sync.Once
 	closed    bool
 }
 
@@ -102,6 +104,7 @@ func NewClient(ctx context.Context, databasePath string, onEvent EventHandler) (
 		eventQueue: make(chan Event, eventQueueCapacity),
 		eventDone: make(chan struct{}),
 		workerDone: make(chan struct{}),
+		qrReady: make(chan struct{}),
 	}
 	go result.runEventWorker()
 	result.handlerID = client.AddEventHandler(result.handleWhatsmeowEvent)
@@ -149,6 +152,9 @@ func (c *Client) handleWhatsmeowEvent(raw any) {
 	}
 	switch evt := raw.(type) {
 	case *events.QR:
+		if c.qrReady != nil {
+			c.qrReadyOnce.Do(func() { close(c.qrReady) })
+		}
 		if len(evt.Codes) > 0 {
 			c.emit("connection.update", map[string]any{"qr": evt.Codes[0]})
 		}
@@ -285,6 +291,16 @@ func (c *Client) PairPhone(ctx context.Context, phone string) (string, error) {
 	c.mu.RUnlock()
 	if closed || client == nil {
 		return "", errors.New("REDX engine client is closed")
+	}
+	if c.qrReady == nil {
+		return "", errors.New("REDX pairing readiness channel is unavailable")
+	}
+	// whatsmeow requires the initial QR event before PairPhone: Connect() alone
+	// does not guarantee that the Noise handshake and registration IQ path are ready.
+	select {
+	case <-c.qrReady:
+	case <-ctx.Done():
+		return "", fmt.Errorf("wait for WhatsApp pairing readiness: %w", ctx.Err())
 	}
 	code, err := client.PairPhone(ctx, phone, true, whatsmeow.PairClientAndroid, "Chrome (Android)")
 	if err != nil {
