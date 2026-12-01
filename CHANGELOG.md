@@ -9,3 +9,13 @@
 
 
 
+
+
+## 7.0.0-redx.1 — 2026-12-01
+
+- Update bundled WhatsApp Web revision to 1056491763 (upstream v7.0.0).
+- Default pairing code is Redxmini; callers can still supply any 8-character code.
+- Use WIN_HYBRID for Windows desktop web-subplatform registration.
+- Fall back from placeholder a.whatsapp.net media URLs to mmg.whatsapp.net.
+- Document optional @qadeer-xtech/rich integration for AIRich and 17 in-chat games.
+- Preserve explicit View Once unavailable behavior where WhatsApp does not fan out the media.
