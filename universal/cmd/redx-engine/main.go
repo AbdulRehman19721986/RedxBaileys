@@ -1,0 +1,172 @@
+package main
+
+import (
+	"bufio"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"sync"
+	"time"
+
+	"github.com/AbdulRehman19721986/RedxBaileys/universal/engine"
+)
+
+type request struct {
+	ID      string                     `json:"id"`
+	Method  string                     `json:"method"`
+	Session string                     `json:"session"`
+	Params  map[string]json.RawMessage `json:"params"`
+}
+
+type response struct {
+	Type    string `json:"type"`
+	ID      string `json:"id,omitempty"`
+	Session string `json:"session,omitempty"`
+	Result  any    `json:"result,omitempty"`
+	Error   string `json:"error,omitempty"`
+	Event   string `json:"event,omitempty"`
+	Data    any    `json:"data,omitempty"`
+}
+
+type server struct {
+	mu       sync.RWMutex
+	writeMu  sync.Mutex
+	sessions map[string]*engine.Client
+}
+
+func (s *server) write(value response) {
+	s.writeMu.Lock()
+	defer s.writeMu.Unlock()
+	_ = json.NewEncoder(os.Stdout).Encode(value)
+}
+
+func (s *server) emit(session string, evt engine.Event) {
+	var data any
+	if len(evt.Data) > 0 {
+		data = json.RawMessage(evt.Data)
+	}
+	s.write(response{Type: "event", Session: session, Event: evt.Name, Data: data})
+}
+
+func decode[T any](params map[string]json.RawMessage, key string) (T, error) {
+	var value T
+	raw, ok := params[key]
+	if !ok {
+		return value, fmt.Errorf("missing parameter %q", key)
+	}
+	err := json.Unmarshal(raw, &value)
+	return value, err
+}
+
+func (s *server) handle(req request) (any, error) {
+	if req.ID == "" {
+		return nil, errors.New("request id is required")
+	}
+	if req.Session == "" {
+		return nil, errors.New("session id is required")
+	}
+
+	s.mu.RLock()
+	client := s.sessions[req.Session]
+	s.mu.RUnlock()
+
+	switch req.Method {
+	case "open":
+		if client != nil {
+			return map[string]any{"opened": true, "existing": true}, nil
+		}
+		databasePath, err := decode[string](req.Params, "databasePath")
+		if err != nil {
+			return nil, err
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		defer cancel()
+		databasePath = filepath.Clean(databasePath)
+		created, err := engine.NewClient(ctx, databasePath, func(evt engine.Event) {
+			s.emit(req.Session, evt)
+		})
+		if err != nil {
+			return nil, err
+		}
+		s.mu.Lock()
+		if existing := s.sessions[req.Session]; existing != nil {
+			s.mu.Unlock()
+			_ = created.Close()
+			return map[string]any{"opened": true, "existing": true}, nil
+		}
+		s.sessions[req.Session] = created
+		s.mu.Unlock()
+		return map[string]any{"opened": true}, nil
+	case "connect", "pairPhone", "sendText", "status", "disconnect", "close":
+		if client == nil {
+			return nil, fmt.Errorf("session %q is not open", req.Session)
+		}
+		switch req.Method {
+		case "connect":
+			return map[string]any{"started": true}, client.Connect()
+		case "pairPhone":
+			phone, err := decode[string](req.Params, "phone")
+			if err != nil {
+				return nil, err
+			}
+			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+			defer cancel()
+			return client.PairPhone(ctx, phone)
+		case "sendText":
+			jid, err := decode[string](req.Params, "jid")
+			if err != nil {
+				return nil, err
+			}
+			message, err := decode[string](req.Params, "text")
+			if err != nil {
+				return nil, err
+			}
+			ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+			defer cancel()
+			return client.SendText(ctx, jid, message)
+		case "status":
+			return client.Status(), nil
+		case "disconnect":
+			client.Disconnect()
+			return map[string]any{"disconnected": true}, nil
+		case "close":
+			s.mu.Lock()
+			delete(s.sessions, req.Session)
+			s.mu.Unlock()
+			return map[string]any{"closed": true}, client.Close()
+		}
+	}
+	return nil, fmt.Errorf("unknown method %q", req.Method)
+}
+
+func main() {
+	s := &server{sessions: make(map[string]*engine.Client)}
+	scanner := bufio.NewScanner(os.Stdin)
+	scanner.Buffer(make([]byte, 64*1024), 8*1024*1024)
+	for scanner.Scan() {
+		var req request
+		if err := json.Unmarshal(scanner.Bytes(), &req); err != nil {
+			s.write(response{Type: "response", Error: "invalid request JSON: " + err.Error()})
+			continue
+		}
+		result, err := s.handle(req)
+		if err != nil {
+			s.write(response{Type: "response", ID: req.ID, Session: req.Session, Error: err.Error()})
+			continue
+		}
+		s.write(response{Type: "response", ID: req.ID, Session: req.Session, Result: result})
+	}
+	s.mu.Lock()
+	clients := make([]*engine.Client, 0, len(s.sessions))
+	for _, client := range s.sessions {
+		clients = append(clients, client)
+	}
+	s.sessions = make(map[string]*engine.Client)
+	s.mu.Unlock()
+	for _, client := range clients {
+		_ = client.Close()
+	}
+}
