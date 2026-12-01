@@ -787,10 +787,10 @@ export const makeSocket = (config: SocketConfig) => {
 		// Waiting for ws.open alone is insufficient: the Noise handshake may still
 		// be in progress, causing WhatsApp to ignore the companion registration IQ.
 		await connectionReady
-		const pairingCode = customPairingCode ?? DEFAULT_PAIRING_CODE
+		const pairingCode = String(customPairingCode ?? DEFAULT_PAIRING_CODE).trim().toUpperCase()
 
-		if (customPairingCode && customPairingCode?.length !== 8) {
-			throw new Error('Custom pairing code must be exactly 8 chars')
+		if (!/^[A-Z0-9]{8}$/.test(pairingCode)) {
+			throw new Error('Pairing code must be exactly 8 letters or numbers')
 		}
 
 		authState.creds.pairingCode = pairingCode
