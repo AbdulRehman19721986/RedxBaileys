@@ -24,7 +24,7 @@ The compatibility target is the existing package API and event map, not just the
 |---|---|---|
 | Connection | WebSocket lifecycle, Noise handshake, keepalive, reconnect signals, logout/end | Basic connect/disconnect |
 | Authentication | Baileys credentials, libsignal key store, prekeys, app-state keys, multi-file auth | whatsmeow SQL device store only |
-| Pairing | QR, custom pairing code (default `Redxmini`), uppercase normalization, registration and companion identity | QR and generated phone-linking code only; REDX custom-code parity is NOT implemented |
+| Pairing | QR, custom pairing code (default `REDXMINI`), uppercase normalization, registration and companion identity | QR and generated phone-linking code only; REDX custom-code parity is NOT implemented |
 | Messages | sendMessage, relayMessage, edit, delete, forward, reactions, polls, receipts, retry and ACK | Plain text send only |
 | Media | upload/download, encrypted media, retry, CDN fallback, thumbnail and metadata | Not implemented |
 | Message events | upsert/update/delete/reaction/media-update and history sync | Basic upsert envelope only |
