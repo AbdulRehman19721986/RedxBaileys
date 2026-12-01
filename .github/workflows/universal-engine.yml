@@ -4,10 +4,26 @@ on:
   push:
     branches:
       - feat/universal-node-go-core
+    paths:
+      - 'src/Universal/**'
+      - 'src/index.ts'
+      - 'universal/**'
+      - 'package.json'
+      - '.github/workflows/universal-engine.yml'
   pull_request:
     branches:
       - main
+    paths:
+      - 'src/Universal/**'
+      - 'src/index.ts'
+      - 'universal/**'
+      - 'package.json'
+      - '.github/workflows/universal-engine.yml'
   workflow_dispatch:
+
+concurrency:
+  group: redx-universal-engine-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   go-engine:
