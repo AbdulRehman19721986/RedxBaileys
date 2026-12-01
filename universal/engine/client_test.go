@@ -2,13 +2,19 @@ package engine
 
 import (
 	"context"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
+	waE2E "go.mau.fi/whatsmeow/proto/waE2E"
 	"go.mau.fi/whatsmeow/proto/waCompanionReg"
 	"go.mau.fi/whatsmeow/proto/waWa6"
 	"go.mau.fi/whatsmeow/store"
+	"go.mau.fi/whatsmeow/types"
+	"go.mau.fi/whatsmeow/types/events"
+	"google.golang.org/protobuf/proto"
 )
 
 func TestNewClientCreatesPersistentSessionStore(t *testing.T) {
@@ -58,5 +64,48 @@ func TestREDXCompanionProfileUsesAndroidPhoneIdentity(t *testing.T) {
 	}
 	if got := store.DeviceProps.GetVersion().GetPrimary(); got != 10 {
 		t.Fatalf("companion version primary = %d, want 10", got)
+	}
+}
+
+func TestIncomingViewOnceFlagsAreForwarded(t *testing.T) {
+	var got Event
+	client := &Client{
+		onEvent: func(evt Event) {
+			got = evt
+		},
+	}
+	client.handleWhatsmeowEvent(&events.Message{
+		Info: types.MessageInfo{
+			MessageSource: types.MessageSource{
+				Chat: types.NewJID("923001234567", types.DefaultUserServer),
+			},
+			ID: "REDX-VIEWONCE-TEST",
+			Timestamp: time.Now(),
+		},
+		Message: &waE2E.Message{Conversation: proto.String("fixture")},
+		IsViewOnce: true,
+		IsViewOnceV2: true,
+		IsViewOnceV2Extension: true,
+	})
+
+	if got.Name != "messages.upsert" {
+		t.Fatalf("event name = %q, want messages.upsert", got.Name)
+	}
+	var payload struct {
+		Messages []struct {
+			ViewOnce bool `json:"viewOnce"`
+			ViewOnceV2 bool `json:"viewOnceV2"`
+			ViewOnceV2Extension bool `json:"viewOnceV2Extension"`
+		} `json:"messages"`
+	}
+	if err := json.Unmarshal(got.Data, &payload); err != nil {
+		t.Fatalf("decode event payload: %v", err)
+	}
+	if len(payload.Messages) != 1 {
+		t.Fatalf("message count = %d, want 1", len(payload.Messages))
+	}
+	message := payload.Messages[0]
+	if !message.ViewOnce || !message.ViewOnceV2 || !message.ViewOnceV2Extension {
+		t.Fatalf("View Once flags were not all preserved: %+v", message)
 	}
 }
