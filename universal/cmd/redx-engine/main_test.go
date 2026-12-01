@@ -11,9 +11,9 @@ import (
 func TestCLIProtocolOpenStatusClose(t *testing.T) {
 	databasePath := t.TempDir() + "/session.db"
 	input := strings.Join([]string{
-		fmt.Sprintf(`{"id":"1","method":"open","session":"test-session","params":{"databasePath":%q}}`, databasePath),
-		`{"id":"2","method":"status","session":"test-session"}`,
-		`{"id":"3","method":"close","session":"test-session"}`,
+		fmt.Sprintf(`{"protocolVersion":1,"id":"1","method":"open","session":"test-session","params":{"databasePath":%q}}`, databasePath),
+		`{"protocolVersion":1,"id":"2","method":"status","session":"test-session"}`,
+		`{"protocolVersion":1,"id":"3","method":"close","session":"test-session"}`,
 	}, "\n") + "\n"
 
 	var output bytes.Buffer
@@ -31,7 +31,7 @@ func TestCLIProtocolOpenStatusClose(t *testing.T) {
 		if err := json.Unmarshal([]byte(lines[i]), target); err != nil {
 			t.Fatalf("decode response %d: %v", i+1, err)
 		}
-		if target.Type != "response" {
+		if target.ProtocolVersion != protocolVersion {\n\t\t\tt.Fatalf("response %d protocol version = %d, want %d", i+1, target.ProtocolVersion, protocolVersion)\n\t\t}\n\t\tif target.Type != "response" {
 			t.Fatalf("response %d has type %q", i+1, target.Type)
 		}
 		if target.Error != "" {
@@ -62,8 +62,8 @@ func TestCLIProtocolOpenStatusClose(t *testing.T) {
 func TestCLIProtocolReportsMalformedAndInvalidRequests(t *testing.T) {
 	input := strings.Join([]string{
 		"{not-json",
-		`{"id":"missing-session","method":"status"}`,
-		`{"id":"unknown","session":"s","method":"not-a-method"}`,
+		`{"protocolVersion":1,"id":"missing-session","method":"status"}`,
+		`{"protocolVersion":1,"id":"unknown","session":"s","method":"not-a-method"}`,
 	}, "\n") + "\n"
 
 	var output bytes.Buffer
@@ -92,5 +92,23 @@ func TestCLIProtocolReportsMalformedAndInvalidRequests(t *testing.T) {
 	}
 	if !strings.Contains(lines[2], "unknown method") {
 		t.Fatalf("unknown method error was not reported: %s", lines[2])
+	}
+}
+
+func TestCLIRejectsUnsupportedProtocolVersion(t *testing.T) {
+	input := `{"protocolVersion":99,"id":"future","session":"s","method":"status"}` + "\n"
+	var output bytes.Buffer
+	if err := run(strings.NewReader(input), &output); err != nil {
+		t.Fatalf("run CLI: %v", err)
+	}
+	var got response
+	if err := json.Unmarshal(bytes.TrimSpace(output.Bytes()), &got); err != nil {
+		t.Fatalf("decode response: %v", err)
+	}
+	if got.ProtocolVersion != protocolVersion {
+		t.Fatalf("response protocol version = %d, want %d", got.ProtocolVersion, protocolVersion)
+	}
+	if !strings.Contains(got.Error, "unsupported protocolVersion 99") {
+		t.Fatalf("unexpected version mismatch response: %+v", got)
 	}
 }
