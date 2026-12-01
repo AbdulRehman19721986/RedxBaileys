@@ -204,16 +204,20 @@ func TestCloseWaitsForBlockedEventProducerAndDrainsQueue(t *testing.T) {
 	case <-time.After(2 * time.Second):
 		t.Fatal("event worker did not start delivery")
 	}
-
-	// Fill the bounded queue while the worker is deliberately held in its
-	// first callback, then start one more producer that must block on enqueue.
 	for i := 0; i < eventQueueCapacity; i++ {
 		client.emit("queued", i)
 	}
+
+	// Register a producer under the same gate used by emit(), then block it on
+	// the full queue. Close must wait for it before telling the worker to drain.
+	client.eventMu.Lock()
+	client.eventWG.Add(1)
+	client.eventMu.Unlock()
 	producerDone := make(chan struct{})
 	go func() {
 		defer close(producerDone)
-		client.emit("last", nil)
+		defer client.eventWG.Done()
+		client.eventQueue <- Event{Name: "last"}
 	}()
 
 	closeDone := make(chan error, 1)
