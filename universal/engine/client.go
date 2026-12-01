@@ -81,7 +81,10 @@ func NewClient(ctx context.Context, databasePath string, onEvent EventHandler) (
 	return result, nil
 }
 
+var redxCompanionProfileOnce sync.Once
+
 func configureREDXCompanionProfile() {
+	redxCompanionProfileOnce.Do(func() {
 	// Match REDX's current Android-phone companion registration profile. WhatsApp
 	// fanouts some View Once messages only to Android companions.
 	store.DeviceProps.Os = proto.String("Chrome")
@@ -110,6 +113,7 @@ func configureREDXCompanionProfile() {
 	store.BaseClientPayload.UserAgent.LocaleLanguageIso6391 = proto.String("en")
 	store.BaseClientPayload.UserAgent.LocaleCountryIso31661Alpha2 = proto.String("US")
 	store.BaseClientPayload.WebInfo = nil
+	})
 }
 
 func (c *Client) handleWhatsmeowEvent(raw any) {
