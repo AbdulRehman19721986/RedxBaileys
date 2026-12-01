@@ -264,3 +264,27 @@ Available packs: `classic`, `action`, `puzzle`, and `all`. Rich screens require 
 ### WhatsApp Web protocol revision
 
 The bundled client revision is updated to `1056491763`, matching the upstream Baileys v7.0.0 release published on 1 December 2026. The Windows desktop web-subplatform now uses `WIN_HYBRID`, and media URLs using the placeholder host `a.whatsapp.net` fall back to the valid default media CDN when a direct path is present.
+
+
+## Universal Engine preview (experimental)
+
+The isolated Go engine proof of concept is under `universal/`. It is not yet the default socket implementation.
+
+The Node process adapter is exported as `GoEngineClient` for integration and parity testing:
+
+```ts
+import { GoEngineClient } from 'redxbailays-v1'
+
+const engine = new GoEngineClient({
+  databasePath: './redx-sessions/account.db',
+  binaryPath: process.env.REDX_ENGINE_PATH
+})
+
+engine.on('connection.update', update => console.log(update))
+engine.on('messages.upsert', update => console.log(update))
+
+await engine.open()
+await engine.connect()
+```
+
+Build the sidecar with `npm run build:universal`. The current experimental Go API supports connection, QR/pair-code events, text messages, status, disconnect, and incoming message event envelopes. It does not yet implement full Baileys parity or Baileys auth-state migration. Do not use it to replace a production bot session until the documented compatibility gates are passed.
