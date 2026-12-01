@@ -165,3 +165,16 @@ func BenchmarkEventQueueDispatch(b *testing.B) {
 	close(client.eventDone)
 	<-client.workerDone
 }
+
+
+func TestNewClientUsesBoundedEventQueue(t *testing.T) {
+	client, err := NewClient(context.Background(), filepath.Join(t.TempDir(), "bounded.db"), nil)
+	if err != nil {
+		t.Fatalf("NewClient() error = %v", err)
+	}
+	defer client.Close()
+
+	if got := cap(client.eventQueue); got != 64 {
+		t.Fatalf("event queue capacity = %d, want 64", got)
+	}
+}
