@@ -93,3 +93,30 @@ Workloads: idle 1/10/50 sessions; steady inbound and outbound messages; 100/1,00
 
 ## Current prototype limitations
 The current Go sidecar is only a control-plane prototype with open/connect/pairPhone/sendText/status/disconnect/close. It is not yet a replacement for makeWASocket. Custom pairing is not ported; View Once support is partial; media transport, broad message methods, WhatsApp query APIs and complete event parity are missing. This document describes the target, not completed functionality.
+
+
+## Native Go SDK preview
+
+A first native Go facade is now available under `universal/sdk`. It wraps the same Go session engine used by the local sidecar:
+
+```go
+client, err := redx.NewClient(ctx, redx.Options{
+    DatabasePath: "./sessions/primary.db",
+}, func(event redx.Event) {
+    log.Printf("%s: %s", event.Name, event.Data)
+})
+if err != nil {
+    log.Fatal(err)
+}
+defer client.Close()
+
+if err := client.Connect(); err != nil {
+    log.Fatal(err)
+}
+```
+
+Runnable sample: `universal/examples/native-go`.
+
+The local Node-to-Go sidecar protocol is JSON Lines for control messages only and is now explicitly versioned (`protocolVersion: 1`). The compiled CLI is exercised by an integration test and a CI executable smoke test. CI also runs Go's race detector, coverage, vet, the event queue benchmark, and the Node TypeScript package build.
+
+This SDK is an early foundation, not the final Baileys facade: it currently exposes session lifecycle, phone pairing, status and text send. Rich messages, media, complete Baileys event/API parity, custom REDX pairing integration and .vv behavior remain release blockers.
