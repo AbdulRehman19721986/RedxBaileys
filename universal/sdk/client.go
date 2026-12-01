@@ -29,7 +29,7 @@ type Client struct {
 // NewClient opens or creates a persistent session. The callback is invoked on
 // the engine's dedicated event worker, never on the protocol reader callback.
 func NewClient(ctx context.Context, options Options, onEvent EventHandler) (*Client, error) {
-	core, err := engine.NewClient(ctx, options.DatabasePath, onEvent)
+	core, err := engine.NewClient(ctx, options.DatabasePath, engine.EventHandler(onEvent))
 	if err != nil {
 		return nil, err
 	}
