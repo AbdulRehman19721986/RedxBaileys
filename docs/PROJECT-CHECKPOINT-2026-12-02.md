@@ -26,6 +26,10 @@
 - Added a basic incoming message event envelope with View Once, View Once V2 and View Once V2 Extension flags.
 - Configured the Go engine's shared whatsmeow device profile to match REDX's Android-phone companion registration profile; initialization is guarded by sync.Once for concurrent sessions.
 - Added tests for persistent session DB creation, Android companion profile and View Once flag forwarding.
+- Added a bounded 64-event FIFO and dedicated delivery worker so slow stdout/IPC consumers do not block the protocol callback path; queue backpressure preserves events and shutdown drains queued events.
+- Bounded each per-session SQLite database/sql connection pool to one connection to avoid an unbounded idle pool per session.
+- Added an ordered-drain regression test and an event-queue allocation benchmark; CI now includes the benchmark step.
+- Expanded the architecture contract around low-RAM, latency, heap profiling, byte-weighted backpressure, and binary media transport. No performance multiplier or RAM target is claimed without measurements.
 - Added API parity inventory, architecture, README preview and third-party license notice.
 - Added GitHub Actions checks for Go and Node builds.
 - Existing `makeWASocket` remains unchanged and is still the production default.
@@ -33,7 +37,8 @@
 ## Verification
 - Node TypeScript package build passed on commit `59c8c374d5576a7c9dcc2e6974b6a60a91463916`.
 - Go dependencies resolved in Actions on the latest tested snapshots.
-- The current Go test/build workflow is still pending/in progress; do not claim current Go engine tests or binary build have passed until a completed successful run is verified.
+- The previous complete workflow run `46769837692` passed both the Node adapter build and Go test, vet and sidecar build.
+- The latest performance/queue test workflow run `46770511959` was in progress at the last check; verify it before claiming the newest changes pass.
 - Earlier workflow failures were CI setup/lockfile configuration and were addressed; they are not evidence of production runtime parity.
 
 ## Known blockers — do not let users test production bot yet
@@ -47,7 +52,7 @@
 8. MPL-2.0 compliance must be reviewed before distributing the Go engine; preserve upstream notices and source availability obligations.
 
 ## Next steps
-1. Verify latest Go test, vet and sidecar build workflow.
+1. Verify latest Go test, vet, sidecar build and event-queue benchmark workflow.
 2. Add a native Go SDK usage example and integration fixtures.
 3. Design a legal/maintainable whatsmeow fork or patch path for REDX custom pairing code and Android/View Once protocol parity.
 4. Implement binary-safe media transport; do not base64 large media through JSON.
