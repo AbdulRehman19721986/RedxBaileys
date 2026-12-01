@@ -37,11 +37,12 @@
 - Existing `makeWASocket` remains unchanged and is still the production default.
 
 ## Verification
-- Node TypeScript package build passed on commit `59c8c374d5576a7c9dcc2e6974b6a60a91463916`.
-- Go dependencies resolved in Actions on the latest tested snapshots.
-- The previous complete workflow run `46769837692` passed both the Node adapter build and Go test, vet and sidecar build.
-- The latest performance/queue test workflow run `46770511959` was in progress at the last check; verify it before claiming the newest changes pass.
-- Earlier workflow failures were CI setup/lockfile configuration and were addressed; they are not evidence of production runtime parity.
+- Node TypeScript package build passed on multiple earlier workflow runs, including the complete run 46773539807.
+- Complete workflow run 46773539807 passed Node adapter build, Go tests, vet, event-queue benchmark and sidecar build for the CLI integration baseline.
+- Expanded run 46774124522 was cancelled by a subsequent push before its race/coverage/compiled-CLI checks completed.
+- Latest run 46774263787 targets commit f158dade0c6ae7cdd2954406441753a3364afd16 and includes the expanded CI suite; it was pending at the last check with no jobs assigned yet.
+- Do not claim the newest native SDK, protocol-version, race-detector, coverage or compiled-CLI smoke checks pass until run 46774263787 completes.
+- CI passing is code/build verification only, not evidence of live WhatsApp account parity or performance improvements.
 
 ## Known blockers — do not let users test production bot yet
 1. REDX custom pairing code (default `REDXMINI`, uppercase normalization and custom-code argument) is not ported into the Go engine. Current whatsmeow phone pairing generates its own code.
@@ -55,7 +56,7 @@
 
 ## Next steps
 1. Verify expanded CI run 46774124522, including race detector, coverage and compiled CLI smoke test.
-2. Add a native Go SDK usage example and integration fixtures.
+2. Expand native Go SDK and protocol integration fixtures after the current CI gate passes.
 3. Design a legal/maintainable whatsmeow fork or patch path for REDX custom pairing code and Android/View Once protocol parity.
 4. Implement binary-safe media transport; do not base64 large media through JSON.
 5. Port Baileys API/event surface in layers and add fixture-based parity tests.
