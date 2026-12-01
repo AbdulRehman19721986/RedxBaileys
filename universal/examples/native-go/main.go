@@ -7,7 +7,6 @@ import (
 	"os/signal"
 	"path/filepath"
 	"syscall"
-	"time"
 
 	redx "github.com/AbdulRehman19721986/RedxBaileys/universal/sdk"
 )
@@ -36,7 +35,4 @@ func main() {
 	signal.Notify(stop, os.Interrupt, syscall.SIGTERM)
 	<-stop
 
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-	_ = ctx // reserved for graceful operations added to the public SDK
 }
