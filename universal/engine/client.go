@@ -1,0 +1,246 @@
+package engine
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/url"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+
+	waE2E "go.mau.fi/whatsmeow/proto/waE2E"
+	"go.mau.fi/whatsmeow"
+	"go.mau.fi/whatsmeow/store/sqlstore"
+	"go.mau.fi/whatsmeow/types"
+	"go.mau.fi/whatsmeow/types/events"
+	waLog "go.mau.fi/whatsmeow/util/log"
+	"google.golang.org/protobuf/encoding/protojson"
+	"google.golang.org/protobuf/proto"
+
+	_ "github.com/mattn/go-sqlite3"
+)
+
+type Event struct {
+	Name string          `json:"name"`
+	Data json.RawMessage `json:"data"`
+}
+
+type EventHandler func(Event)
+
+type Client struct {
+	mu        sync.RWMutex
+	container *sqlstore.Container
+	client    *whatsmeow.Client
+	handlerID uint32
+	onEvent   EventHandler
+	closed    bool
+}
+
+type Status struct {
+	Connected bool   `json:"connected"`
+	LoggedIn  bool   `json:"loggedIn"`
+	JID       string `json:"jid,omitempty"`
+	LID       string `json:"lid,omitempty"`
+}
+
+func NewClient(ctx context.Context, databasePath string, onEvent EventHandler) (*Client, error) {
+	if strings.TrimSpace(databasePath) == "" {
+		return nil, errors.New("databasePath is required")
+	}
+	absolutePath, err := filepath.Abs(databasePath)
+	if err != nil {
+		return nil, fmt.Errorf("resolve session database path: %w", err)
+	}
+	if err = os.MkdirAll(filepath.Dir(absolutePath), 0o700); err != nil {
+		return nil, fmt.Errorf("create session directory: %w", err)
+	}
+
+	dsn := "file:" + filepath.ToSlash(absolutePath) + "?_foreign_keys=on&_journal_mode=WAL&_busy_timeout=5000"
+	container, err := sqlstore.New(ctx, "sqlite3", dsn, waLog.Noop)
+	if err != nil {
+		return nil, fmt.Errorf("open WhatsApp session store: %w", err)
+	}
+
+	device, err := container.GetFirstDevice(ctx)
+	if err != nil {
+		_ = container.Close()
+		return nil, fmt.Errorf("load WhatsApp device: %w", err)
+	}
+
+	client := whatsmeow.NewClient(device, waLog.Noop)
+	result := &Client{container: container, client: client, onEvent: onEvent}
+	result.handlerID = client.AddEventHandler(result.handleWhatsmeowEvent)
+	return result, nil
+}
+
+func (c *Client) handleWhatsmeowEvent(raw any) {
+	if c == nil || c.onEvent == nil {
+		return
+	}
+	switch evt := raw.(type) {
+	case *events.QR:
+		if len(evt.Codes) > 0 {
+			c.emit("connection.update", map[string]any{"qr": evt.Codes[0]})
+		}
+	case *events.Connected:
+		c.emit("connection.update", map[string]any{"connection": "open"})
+	case *events.PairSuccess:
+		c.emit("pair.success", map[string]any{
+			"jid": evt.ID.String(), "lid": evt.LID.String(),
+			"businessName": evt.BusinessName, "platform": evt.Platform,
+		})
+	case *events.PairError:
+		c.emit("pair.error", map[string]any{"error": evt.Error.Error()})
+	case *events.Disconnected:
+		c.emit("connection.update", map[string]any{"connection": "close"})
+	case *events.Message:
+		messageJSON, err := protojson.Marshal(evt.Message)
+		if err != nil {
+			c.emit("engine.error", map[string]any{"error": "encode incoming message: " + err.Error()})
+			return
+		}
+		participant := evt.Info.Sender.String()
+		key := map[string]any{
+			"remoteJid": evt.Info.Chat.String(),
+			"fromMe": evt.Info.IsFromMe,
+			"id": evt.Info.ID,
+		}
+		if participant != "" {
+			key["participant"] = participant
+		}
+		payload, err := json.Marshal(map[string]any{
+			"messages": []any{map[string]any{
+				"key": key,
+				"message": json.RawMessage(messageJSON),
+				"pushName": evt.Info.PushName,
+				"messageTimestamp": evt.Info.Timestamp.Unix(),
+				"viewOnce": evt.IsViewOnce,
+				"viewOnceV2": evt.IsViewOnceV2,
+			}},
+			"type": "notify",
+		})
+		if err == nil {
+			c.onEvent(Event{Name: "messages.upsert", Data: payload})
+		}
+	}
+}
+
+func (c *Client) emit(name string, data any) {
+	payload, err := json.Marshal(data)
+	if err != nil {
+		return
+	}
+	c.mu.RLock()
+	handler := c.onEvent
+	closed := c.closed
+	c.mu.RUnlock()
+	if handler != nil && !closed {
+		handler(Event{Name: name, Data: payload})
+	}
+}
+
+func (c *Client) Connect() error {
+	c.mu.RLock()
+	closed := c.closed
+	client := c.client
+	c.mu.RUnlock()
+	if closed || client == nil {
+		return errors.New("REDX engine client is closed")
+	}
+	return client.Connect()
+}
+
+func (c *Client) PairPhone(ctx context.Context, phone string) (string, error) {
+	c.mu.RLock()
+	client := c.client
+	closed := c.closed
+	c.mu.RUnlock()
+	if closed || client == nil {
+		return "", errors.New("REDX engine client is closed")
+	}
+	return client.PairPhone(ctx, phone, true, whatsmeow.PairClientAndroid, "Chrome (Android)")
+}
+
+func (c *Client) SendText(ctx context.Context, jid, message string) (string, error) {
+	c.mu.RLock()
+	client := c.client
+	closed := c.closed
+	c.mu.RUnlock()
+	if closed || client == nil {
+		return "", errors.New("REDX engine client is closed")
+	}
+	if strings.TrimSpace(message) == "" {
+		return "", errors.New("message text is required")
+	}
+	recipient, err := types.ParseJID(jid)
+	if err != nil {
+		return "", fmt.Errorf("invalid recipient JID: %w", err)
+	}
+	response, err := client.SendMessage(ctx, recipient, &waE2E.Message{Conversation: proto.String(message)})
+	if err != nil {
+		return "", err
+	}
+	return string(response.ID), nil
+}
+
+func (c *Client) Status() Status {
+	c.mu.RLock()
+	client := c.client
+	closed := c.closed
+	c.mu.RUnlock()
+	if closed || client == nil {
+		return Status{}
+	}
+	status := Status{Connected: client.IsConnected(), LoggedIn: client.IsLoggedIn()}
+	if client.Store != nil && client.Store.ID != nil {
+		status.JID = client.Store.ID.String()
+		status.LID = client.Store.LID.String()
+	}
+	return status
+}
+
+func (c *Client) Disconnect() {
+	c.mu.RLock()
+	client := c.client
+	closed := c.closed
+	c.mu.RUnlock()
+	if !closed && client != nil {
+		client.Disconnect()
+	}
+}
+
+func (c *Client) Close() error {
+	c.mu.Lock()
+	if c.closed {
+		c.mu.Unlock()
+		return nil
+	}
+	c.closed = true
+	client := c.client
+	container := c.container
+	handlerID := c.handlerID
+	c.mu.Unlock()
+
+	if client != nil {
+		client.RemoveEventHandler(handlerID)
+		client.Disconnect()
+	}
+	if container != nil {
+		return container.Close()
+	}
+	return nil
+}
+
+func DatabasePathFromURL(raw string) (string, error) {
+	parsed, err := url.Parse(raw)
+	if err != nil {
+		return "", err
+	}
+	if parsed.Scheme != "file" {
+		return "", errors.New("only file database URLs are supported by this helper")
+	}
+	return parsed.Path, nil
+}
