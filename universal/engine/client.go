@@ -45,6 +45,9 @@ type Client struct {
 	eventQueue chan Event
 	eventDone  chan struct{}
 	workerDone chan struct{}
+	eventMu sync.Mutex
+	eventStopping bool
+	eventWG sync.WaitGroup
 	closed    bool
 }
 
@@ -238,7 +241,6 @@ func (c *Client) emit(name string, data any) {
 	handler := c.onEvent
 	closed := c.closed
 	queue := c.eventQueue
-	done := c.eventDone
 	c.mu.RUnlock()
 	if handler == nil || closed {
 		return
@@ -248,10 +250,21 @@ func (c *Client) emit(name string, data any) {
 		handler(evt)
 		return
 	}
-	select {
-	case queue <- evt:
-	case <-done:
+
+	// Register every producer before it can block on the bounded queue. Close()
+	// first prevents new registrations, then waits for existing producers before
+	// signalling the worker to drain. This prevents an enqueue racing the final
+	// drain and being silently stranded after the worker exits.
+	c.eventMu.Lock()
+	if c.eventStopping {
+		c.eventMu.Unlock()
+		return
 	}
+	c.eventWG.Add(1)
+	c.eventMu.Unlock()
+	defer c.eventWG.Done()
+
+	c.eventQueue <- evt
 }
 
 func (c *Client) Connect() error {
@@ -345,6 +358,12 @@ func (c *Client) Close() error {
 		client.Disconnect()
 	}
 	if c.eventDone != nil {
+		c.eventMu.Lock()
+		c.eventStopping = true
+		c.eventMu.Unlock()
+		// Keep the worker running while existing producers finish queueing.
+		// Only after all producers exit do we signal it to drain and stop.
+		c.eventWG.Wait()
 		close(c.eventDone)
 		<-c.workerDone
 	}
