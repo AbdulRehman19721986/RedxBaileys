@@ -69,16 +69,17 @@ jobs:
       - name: Smoke-test compiled CLI
         shell: bash
         run: |
-          session_db="$(mktemp -u)/redx-cli-smoke.db"
-          printf '%s\\n' \
-            "{\\"protocolVersion\\":1,\\"id\\":\\"1\\",\\"session\\":\\"smoke\\",\\"method\\":\\"open\\",\\"params\\":{\\"databasePath\\":\\"$session_db\\"}}" \
-            '{"protocolVersion":1,"id":"2","session":"smoke","method":"status","params":{}}' \
-            '{"protocolVersion":1,"id":"3","session":"smoke","method":"close","params":{}}' \
-            | ./redx-engine > /tmp/redx-engine-smoke.jsonl
-          test "$(wc -l < /tmp/redx-engine-smoke.jsonl)" -eq 3
-          grep -q '"opened":true' /tmp/redx-engine-smoke.jsonl
-          grep -q '"connected":false' /tmp/redx-engine-smoke.jsonl
-          grep -q '"closed":true' /tmp/redx-engine-smoke.jsonl
+          session_dir="$(mktemp -d)"
+          session_db="$session_dir/redx-cli-smoke.db"
+          ./redx-engine > "$session_dir/output.jsonl" <<EOF
+          {"protocolVersion":1,"id":"1","session":"smoke","method":"open","params":{"databasePath":"$session_db"}}
+          {"protocolVersion":1,"id":"2","session":"smoke","method":"status","params":{}}
+          {"protocolVersion":1,"id":"3","session":"smoke","method":"close","params":{}}
+          EOF
+          test "$(wc -l < "$session_dir/output.jsonl")" -eq 3
+          grep -q '"opened":true' "$session_dir/output.jsonl"
+          grep -q '"connected":false' "$session_dir/output.jsonl"
+          grep -q '"closed":true' "$session_dir/output.jsonl"
 
   node-adapter:
     runs-on: ubuntu-latest
