@@ -6,7 +6,7 @@ import logger from '../Utils/logger'
 
 const version = [2, 3000, 1056491763]
 
-export const DEFAULT_PAIRING_CODE = 'Redxmini' // 8-character REDX default pairing code
+export const DEFAULT_PAIRING_CODE = 'REDXMINI' // WhatsApp normalizes pairing-code input to uppercase
 
 export const UNAUTHORIZED_CODES = [401, 403, 419]
 
