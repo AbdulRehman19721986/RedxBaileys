@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"sync"
@@ -35,12 +36,13 @@ type server struct {
 	mu       sync.RWMutex
 	writeMu  sync.Mutex
 	sessions map[string]*engine.Client
+	output   io.Writer
 }
 
 func (s *server) write(value response) {
 	s.writeMu.Lock()
 	defer s.writeMu.Unlock()
-	_ = json.NewEncoder(os.Stdout).Encode(value)
+	_ = json.NewEncoder(s.output).Encode(value)
 }
 
 func (s *server) emit(session string, evt engine.Event) {
@@ -142,9 +144,9 @@ func (s *server) handle(req request) (any, error) {
 	return nil, fmt.Errorf("unknown method %q", req.Method)
 }
 
-func main() {
-	s := &server{sessions: make(map[string]*engine.Client)}
-	scanner := bufio.NewScanner(os.Stdin)
+func run(input io.Reader, output io.Writer) error {
+	s := &server{sessions: make(map[string]*engine.Client), output: output}
+	scanner := bufio.NewScanner(input)
 	scanner.Buffer(make([]byte, 64*1024), 8*1024*1024)
 	for scanner.Scan() {
 		var req request
@@ -168,5 +170,13 @@ func main() {
 	s.mu.Unlock()
 	for _, client := range clients {
 		_ = client.Close()
+	}
+	return scanner.Err()
+}
+
+func main() {
+	if err := run(os.Stdin, os.Stdout); err != nil {
+		fmt.Fprintln(os.Stderr, "REDX engine CLI:", err)
+		os.Exit(1)
 	}
 }
