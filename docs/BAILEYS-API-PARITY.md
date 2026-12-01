@@ -22,7 +22,7 @@ The compatibility target is the existing package API and event map, not just the
 
 | Area | Existing REDX API / behavior | Go prototype |
 |---|---|---|
-| Connection | WebSocket lifecycle, Noise handshake, keepalive, reconnect signals, logout/end | Basic connect/disconnect |
+| Connection | WebSocket lifecycle, Noise handshake, keepalive, reconnect signals, logout/end | Basic connect/disconnect; reconnect parity not established |
 | Authentication | Baileys credentials, libsignal key store, prekeys, app-state keys, multi-file auth | whatsmeow SQL device store only |
 | Pairing | QR, custom pairing code (default `REDXMINI`), uppercase normalization, registration and companion identity | QR and generated phone-linking code only; REDX custom-code parity is NOT implemented |
 | Messages | sendMessage, relayMessage, edit, delete, forward, reactions, polls, receipts, retry and ACK | Plain text send only |
@@ -45,6 +45,10 @@ The current TypeScript event map in `src/Types/Events.ts` includes connection an
 
 The Node adapter must preserve event names, ordering, payload shape, timestamps, participant fields, error behavior, and the distinction between notify/history/retry messages. It must not emit a success-shaped event for a feature that is not implemented.
 
+## Native Go SDK and local IPC
+
+A first native Go SDK facade is available in `universal/sdk`, with a runnable example in `universal/examples/native-go`. It exposes session open, connect, phone pairing, text send, status, disconnect and close. The local Node sidecar protocol is JSON Lines control-only and carries an explicit `protocolVersion: 1`; the compiled CLI has integration and CI smoke coverage. This is not yet a complete Baileys-compatible SDK, and JSON Lines must not be used for large/binary media.
+
 ## Rust bridge preservation
 
 The current package depends on `whatsapp-rust-bridge` and uses it in cryptographic / App State paths (including HKDF/MD5 helpers, App State key expansion, and LTHash anti-tampering). This is an existing REDX optimization and must not be removed as part of the Go engine work. Each Rust-backed operation must be benchmarked against the Go implementation before deciding whether to retain Rust, move an operation to Go, or provide a tested fallback.
@@ -63,7 +67,9 @@ A package swap may be source-compatible while still requiring a one-time WhatsAp
 ## Release gates
 
 - All existing REDX tests pass unchanged on the reference backend.
-- New Go engine unit/integration tests pass.
+- New Go engine and CLI integration tests pass under the race detector.
+- The compiled sidecar CLI smoke test passes, including open/status/close and protocol version validation.
+- Native Go SDK example compiles and its session-store test passes.
 - Every public socket method is either parity-implemented or explicitly excluded before a release candidate.
 - Event snapshots match the current implementation for the same fixture.
 - `.vv` workflow and View Once fanout tests pass on Android 15 and unsupported companion cases.
