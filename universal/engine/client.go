@@ -83,7 +83,7 @@ func NewClient(ctx context.Context, databasePath string, onEvent EventHandler) (
 		container: container,
 		client: client,
 		onEvent: onEvent,
-		eventQueue: make(chan Event, 256),
+		eventQueue: make(chan Event, 64),
 		eventDone: make(chan struct{}),
 		workerDone: make(chan struct{}),
 	}
