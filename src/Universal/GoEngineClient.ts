@@ -141,7 +141,9 @@ export class GoEngineClient extends EventEmitter {
 		}
 
 		if (frame.protocolVersion !== ENGINE_PROTOCOL_VERSION) {
-			this.emit('protocol.error', new Error(`Unsupported REDX engine protocol version: ${frame.protocolVersion ?? 'missing'}`))
+			const error = new Error(`Unsupported REDX engine protocol version: ${frame.protocolVersion ?? 'missing'}`)
+			this.failAll(error)
+			this.emit('protocol.error', error)
 			return
 		}
 
