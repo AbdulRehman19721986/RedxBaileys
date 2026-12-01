@@ -174,7 +174,7 @@ func TestNewClientUsesBoundedEventQueue(t *testing.T) {
 	}
 	defer client.Close()
 
-	if got := cap(client.eventQueue); got != 64 {
+	if got := cap(client.eventQueue); got != eventQueueCapacity {
 		t.Fatalf("event queue capacity = %d, want 64", got)
 	}
 }
