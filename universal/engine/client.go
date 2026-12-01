@@ -206,7 +206,11 @@ func (c *Client) PairPhone(ctx context.Context, phone string) (string, error) {
 	if closed || client == nil {
 		return "", errors.New("REDX engine client is closed")
 	}
-	return client.PairPhone(ctx, phone, true, whatsmeow.PairClientAndroid, "Chrome (Android)")
+	code, err := client.PairPhone(ctx, phone, true, whatsmeow.PairClientAndroid, "Chrome (Android)")
+	if err != nil {
+		return "", err
+	}
+	return strings.ReplaceAll(code, "-", ""), nil
 }
 
 func (c *Client) SendText(ctx context.Context, jid, message string) (string, error) {
