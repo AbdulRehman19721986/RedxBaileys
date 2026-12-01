@@ -48,7 +48,11 @@ func DerivePairingCodeKey(code string, salt []byte) ([]byte, error) {
 	if len(salt) != pairingSaltBytes {
 		return nil, fmt.Errorf("pairing salt must be %d bytes", pairingSaltBytes)
 	}
-	return pbkdf2.Key(sha256.New, []byte(normalized), salt, pairingCodeIterations, pairingCodeKeyBytes), nil
+	key, err := pbkdf2.Key(sha256.New, normalized, salt, pairingCodeIterations, pairingCodeKeyBytes)
+	if err != nil {
+		return nil, fmt.Errorf("derive pairing-code key: %w", err)
+	}
+	return key, nil
 }
 
 // WrapPairingEphemeralPublicKey creates the exact REDX registration payload:
