@@ -144,3 +144,24 @@ func TestEventWorkerPreservesOrderAndDrainsOnShutdown(t *testing.T) {
 		}
 	}
 }
+
+
+func BenchmarkEventQueueDispatch(b *testing.B) {
+	client := &Client{
+		onEvent: func(Event) {},
+		eventQueue: make(chan Event, 64),
+		eventDone: make(chan struct{}),
+		workerDone: make(chan struct{}),
+	}
+	go client.runEventWorker()
+	event := Event{Name: "benchmark", Data: json.RawMessage(`{"ok":true}`)}
+
+	b.ReportAllocs()
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		client.eventQueue <- event
+	}
+	b.StopTimer()
+	close(client.eventDone)
+	<-client.workerDone
+}
