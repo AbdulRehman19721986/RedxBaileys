@@ -39,6 +39,9 @@ type Client struct {
 	client    *whatsmeow.Client
 	handlerID uint32
 	onEvent   EventHandler
+	eventQueue chan Event
+	eventDone  chan struct{}
+	workerDone chan struct{}
 	closed    bool
 }
 
@@ -76,7 +79,15 @@ func NewClient(ctx context.Context, databasePath string, onEvent EventHandler) (
 	}
 
 	client := whatsmeow.NewClient(device, waLog.Noop)
-	result := &Client{container: container, client: client, onEvent: onEvent}
+	result := &Client{
+		container: container,
+		client: client,
+		onEvent: onEvent,
+		eventQueue: make(chan Event, 256),
+		eventDone: make(chan struct{}),
+		workerDone: make(chan struct{}),
+	}
+	go result.runEventWorker()
 	result.handlerID = client.AddEventHandler(result.handleWhatsmeowEvent)
 	return result, nil
 }
@@ -173,17 +184,60 @@ func (c *Client) handleWhatsmeowEvent(raw any) {
 	}
 }
 
+// runEventWorker keeps stdout/IPC work off whatsmeow's event callback path.
+	// The bounded queue preserves ordering and applies backpressure instead of
+	// silently dropping messages when the consumer is slower than the protocol.
+func (c *Client) runEventWorker() {
+	defer close(c.workerDone)
+	for {
+		select {
+		case evt := <-c.eventQueue:
+			c.deliverEvent(evt)
+		case <-c.eventDone:
+			for {
+				select {
+				case evt := <-c.eventQueue:
+					c.deliverEvent(evt)
+				default:
+					return
+				}
+			}
+		}
+	}
+}
+
+func (c *Client) deliverEvent(evt Event) {
+	c.mu.RLock()
+	handler := c.onEvent
+	c.mu.RUnlock()
+	if handler != nil {
+		handler(evt)
+	}
+}
+
 func (c *Client) emit(name string, data any) {
 	payload, err := json.Marshal(data)
 	if err != nil {
 		return
 	}
+	evt := Event{Name: name, Data: payload}
 	c.mu.RLock()
 	handler := c.onEvent
 	closed := c.closed
+	queue := c.eventQueue
+	done := c.eventDone
 	c.mu.RUnlock()
-	if handler != nil && !closed {
-		handler(Event{Name: name, Data: payload})
+	if handler == nil || closed {
+		return
+	}
+	if queue == nil {
+		// Keeps small unit fixtures and manually-constructed clients simple.
+		handler(evt)
+		return
+	}
+	select {
+	case queue <- evt:
+	case <-done:
 	}
 }
 
@@ -276,6 +330,10 @@ func (c *Client) Close() error {
 	if client != nil {
 		client.RemoveEventHandler(handlerID)
 		client.Disconnect()
+	}
+	if c.eventDone != nil {
+		close(c.eventDone)
+		<-c.workerDone
 	}
 	if container != nil {
 		return container.Close()
