@@ -90,6 +90,7 @@ Current prototype optimization:
 - Protocol callbacks enqueue already-normalized events into a bounded 64-event FIFO. IPC/stdout delivery runs on a dedicated worker, keeping slow consumer writes off the whatsmeow callback goroutine.
 - The queue applies backpressure when full; it does not discard incoming message events. Shutdown drains queued events before the worker exits.
 - The queue is deliberately small to constrain retained event payloads. This is a count bound, not yet a byte-weighted bound; large payload transport must move to binary frames before media APIs are enabled.
+- Each SQLite session store now uses a bounded one-connection `database/sql` pool rather than the default unbounded pool. This is appropriate for one SQLite file per session and reduces per-session idle connection overhead; concurrency/latency must still be benchmarked before changing the limit.
 
 Required next optimizations:
 1. Replace count-only event buffering with byte-weighted backpressure and configurable limits.
