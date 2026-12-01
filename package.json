@@ -45,7 +45,9 @@
     "test": "node --experimental-vm-modules ./node_modules/.bin/jest --testMatch '**/*.test.ts'",
     "test:e2e": "NODE_TLS_REJECT_UNAUTHORIZED=0 node --experimental-vm-modules ./node_modules/.bin/jest --runInBand --forceExit --testMatch '**/*.test-e2e.ts'",
     "update:version": "tsx ./scripts/update-version.ts",
-    "bench:protocol": "tsx scripts/perf-benchmark.ts"
+    "bench:protocol": "tsx scripts/perf-benchmark.ts",
+    "build:universal": "cd universal && go build -trimpath -o ../redx-engine ./cmd/redx-engine",
+    "test:universal": "cd universal && go test ./..."
   },
   "dependencies": {
     "@cacheable/node-cache": "^1.4.0",
