@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"os"
+	"sync/atomic"
 	"path/filepath"
 	"testing"
 	"time"
@@ -176,5 +177,59 @@ func TestNewClientUsesBoundedEventQueue(t *testing.T) {
 
 	if got := cap(client.eventQueue); got != eventQueueCapacity {
 		t.Fatalf("event queue capacity = %d, want 64", got)
+	}
+}
+
+
+func TestCloseWaitsForBlockedEventProducerAndDrainsQueue(t *testing.T) {
+	entered := make(chan struct{})
+	release := make(chan struct{})
+	var delivered atomic.Int32
+	client := &Client{
+		onEvent: func(Event) {
+			if delivered.Add(1) == 1 {
+				close(entered)
+				<-release
+			}
+		},
+		eventQueue: make(chan Event, eventQueueCapacity),
+		eventDone: make(chan struct{}),
+		workerDone: make(chan struct{}),
+	}
+	go client.runEventWorker()
+
+	client.emit("first", map[string]bool{"ok": true})
+	select {
+	case <-entered:
+	case <-time.After(2 * time.Second):
+		t.Fatal("event worker did not start delivery")
+	}
+
+	// Fill the bounded queue while the worker is deliberately held in its
+	// first callback, then start one more producer that must block on enqueue.
+	for i := 0; i < eventQueueCapacity; i++ {
+		client.emit("queued", i)
+	}
+	producerDone := make(chan struct{})
+	go func() {
+		defer close(producerDone)
+		client.emit("last", nil)
+	}()
+
+	closeDone := make(chan error, 1)
+	go func() { closeDone <- client.Close() }()
+	close(release)
+
+	select {
+	case err := <-closeDone:
+		if err != nil {
+			t.Fatalf("Close() error = %v", err)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("Close() deadlocked with a blocked event producer")
+	}
+	<-producerDone
+	if got := delivered.Load(); got != eventQueueCapacity+2 {
+		t.Fatalf("delivered events = %d, want %d", got, eventQueueCapacity+2)
 	}
 }
