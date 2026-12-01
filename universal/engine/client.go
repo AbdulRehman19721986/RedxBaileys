@@ -159,6 +159,7 @@ func (c *Client) handleWhatsmeowEvent(raw any) {
 				"messageTimestamp": evt.Info.Timestamp.Unix(),
 				"viewOnce": evt.IsViewOnce,
 				"viewOnceV2": evt.IsViewOnceV2,
+				"viewOnceV2Extension": evt.IsViewOnceV2Extension,
 			}},
 			"type": "notify",
 		})
