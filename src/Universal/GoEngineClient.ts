@@ -67,6 +67,16 @@ export class GoEngineClient extends EventEmitter {
 		return this.request('pairPhone', { phone })
 	}
 
+	requestPairingCode(phone: string, customPairingCode?: string): Promise<string> {
+		if (customPairingCode !== undefined) {
+			if (!/^[A-Za-z0-9]{8}$/.test(customPairingCode.trim())) {
+				return Promise.reject(new Error('Pairing code must be exactly 8 letters or numbers'))
+			}
+			return Promise.reject(new Error('REDX custom pairing-code parity is not implemented in the Go engine yet'))
+		}
+		return this.pairPhone(phone)
+	}
+
 	sendText(jid: string, text: string): Promise<string> {
 		return this.request('sendText', { jid, text })
 	}
