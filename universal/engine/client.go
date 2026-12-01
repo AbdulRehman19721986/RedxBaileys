@@ -17,6 +17,8 @@ import (
 	"go.mau.fi/whatsmeow/types"
 	"go.mau.fi/whatsmeow/types/events"
 	waLog "go.mau.fi/whatsmeow/util/log"
+	"go.mau.fi/whatsmeow/proto/waCompanionReg"
+	"go.mau.fi/whatsmeow/proto/waWa6"
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
 
@@ -50,6 +52,8 @@ func NewClient(ctx context.Context, databasePath string, onEvent EventHandler) (
 	if strings.TrimSpace(databasePath) == "" {
 		return nil, errors.New("databasePath is required")
 	}
+	configureREDXCompanionProfile()
+
 	absolutePath, err := filepath.Abs(databasePath)
 	if err != nil {
 		return nil, fmt.Errorf("resolve session database path: %w", err)
@@ -76,8 +80,39 @@ func NewClient(ctx context.Context, databasePath string, onEvent EventHandler) (
 	return result, nil
 }
 
+func configureREDXCompanionProfile() {
+	// Match REDX's current Android-phone companion registration profile. WhatsApp
+	// fanouts some View Once messages only to Android companions.
+	store.DeviceProps.Os = proto.String("Chrome")
+	store.DeviceProps.PlatformType = waCompanionReg.DeviceProps_ANDROID_PHONE.Enum()
+	store.DeviceProps.Version = &waCompanionReg.DeviceProps_AppVersion{
+		Primary: proto.Uint32(10), Secondary: proto.Uint32(15), Tertiary: proto.Uint32(7),
+	}
+	store.DeviceProps.HistorySyncConfig = &waCompanionReg.DeviceProps_HistorySyncConfig{
+		StorageQuotaMb: proto.Uint32(10240),
+		InlineInitialPayloadInE2EeMsg: proto.Bool(true),
+		SupportCallLogHistory: proto.Bool(false),
+		SupportBotUserAgentChatHistory: proto.Bool(true),
+		SupportCagReactionsAndPolls: proto.Bool(true),
+		SupportBizHostedMsg: proto.Bool(true),
+		SupportRecentSyncChunkMessageCountTuning: proto.Bool(true),
+		SupportHostedGroupMsg: proto.Bool(true),
+		SupportFbidBotChatHistory: proto.Bool(true),
+		SupportMessageAssociation: proto.Bool(true),
+		SupportGroupHistory: proto.Bool(false),
+	}
+
+	store.BaseClientPayload.UserAgent.Platform = waWa6.ClientPayload_UserAgent_ANDROID.Enum()
+	store.BaseClientPayload.UserAgent.OsVersion = proto.String("14.4.1")
+	store.BaseClientPayload.UserAgent.Device = proto.String("Mac")
+	store.BaseClientPayload.UserAgent.OsBuildNumber = proto.String("23E224")
+	store.BaseClientPayload.UserAgent.LocaleLanguageIso6391 = proto.String("en")
+	store.BaseClientPayload.UserAgent.LocaleCountryIso31661Alpha2 = proto.String("US")
+	store.BaseClientPayload.WebInfo = nil
+}
+
 func (c *Client) handleWhatsmeowEvent(raw any) {
-	if c == nil || c.onEvent == nil {
+	if c == nil {
 		return
 	}
 	switch evt := raw.(type) {
@@ -93,7 +128,11 @@ func (c *Client) handleWhatsmeowEvent(raw any) {
 			"businessName": evt.BusinessName, "platform": evt.Platform,
 		})
 	case *events.PairError:
-		c.emit("pair.error", map[string]any{"error": evt.Error.Error()})
+		message := "pairing failed"
+		if evt.Error != nil {
+			message = evt.Error.Error()
+		}
+		c.emit("pair.error", map[string]any{"error": message})
 	case *events.Disconnected:
 		c.emit("connection.update", map[string]any{"connection": "close"})
 	case *events.Message:
@@ -123,7 +162,7 @@ func (c *Client) handleWhatsmeowEvent(raw any) {
 			"type": "notify",
 		})
 		if err == nil {
-			c.onEvent(Event{Name: "messages.upsert", Data: payload})
+			c.emit("messages.upsert", json.RawMessage(payload))
 		}
 	}
 }
