@@ -69,3 +69,9 @@
 - Sidecar: `universal/cmd/redx-engine/main.go`
 - Node adapter: `src/Universal/GoEngineClient.ts`
 - Go tests: `universal/engine/client_test.go`
+
+
+## Expanded Go-first backend goal
+- User clarified that the target is not only a Go WhatsApp connection engine: inbound message handling, outbound message handling, session connect/reconnect, and protocol-backed WhatsApp APIs should also move into Go for lower RAM and latency.
+- Added docs/GO-FIRST-BACKEND-MIGRATION.md describing target architecture, module priorities, Node compatibility SDK, native Go SDK, binary IPC, compatibility gates and reproducible performance benchmarks.
+- This is a staged migration. The existing TypeScript makeWASocket remains the production implementation until full API/event/session parity is proven. The current Go sidecar is still only a small control-plane prototype.
