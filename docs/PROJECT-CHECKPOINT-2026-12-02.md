@@ -42,7 +42,7 @@
 - Earlier workflow failures were CI setup/lockfile configuration and were addressed; they are not evidence of production runtime parity.
 
 ## Known blockers — do not let users test production bot yet
-1. REDX custom pairing code (default `Redxmini`, uppercase normalization and custom-code argument) is not ported into the Go engine. Current whatsmeow phone pairing generates its own code.
+1. REDX custom pairing code (default `REDXMINI`, uppercase normalization and custom-code argument) is not ported into the Go engine. Current whatsmeow phone pairing generates its own code.
 2. Full View Once parity is not complete: Android companion profile and event flags are mapped, but exact unavailable-fanout ACK/stub behavior and the bot-side .vv handoff still need parity tests.
 3. Baileys auth state and whatsmeow SQL/device stores are not byte-compatible. A safe migration or one-time re-pair plan is required; never point the Go engine at the existing Baileys auth directory.
 4. The Node sidecar adapter is experimental and is not a drop-in `makeWASocket` replacement yet.
