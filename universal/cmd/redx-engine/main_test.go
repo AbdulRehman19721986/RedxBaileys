@@ -31,7 +31,10 @@ func TestCLIProtocolOpenStatusClose(t *testing.T) {
 		if err := json.Unmarshal([]byte(lines[i]), target); err != nil {
 			t.Fatalf("decode response %d: %v", i+1, err)
 		}
-		if target.ProtocolVersion != protocolVersion {\n\t\t\tt.Fatalf("response %d protocol version = %d, want %d", i+1, target.ProtocolVersion, protocolVersion)\n\t\t}\n\t\tif target.Type != "response" {
+		if target.ProtocolVersion != protocolVersion {
+			t.Fatalf("response %d protocol version = %d, want %d", i+1, target.ProtocolVersion, protocolVersion)
+		}
+		if target.Type != "response" {
 			t.Fatalf("response %d has type %q", i+1, target.Type)
 		}
 		if target.Error != "" {
