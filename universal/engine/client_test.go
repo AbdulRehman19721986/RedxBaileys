@@ -237,3 +237,14 @@ func TestCloseWaitsForBlockedEventProducerAndDrainsQueue(t *testing.T) {
 		t.Fatalf("delivered events = %d, want %d", got, eventQueueCapacity+2)
 	}
 }
+
+func TestQRSignalMarksPairingHandshakeReady(t *testing.T) {
+	ready := make(chan struct{})
+	client := &Client{qrReady: ready}
+	client.handleWhatsmeowEvent(&events.QR{Codes: []string{"test-qr"}})
+	select {
+	case <-ready:
+	case <-time.After(time.Second):
+		t.Fatal("QR event did not release pairing readiness")
+	}
+}
