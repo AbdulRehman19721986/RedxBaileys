@@ -1,3 +1,11 @@
+# Changelog
+
+## 7.0.0-redx.2 — 2026-12-01
+
+- Send a one-time REDX welcome message with the developer attribution and official channel invitation after a newly paired account completes login.
+- Persist the pending welcome marker across the pairing restart and clear it before sending to prevent repeated notifications.
+- Channel following remains an explicit user choice; no silent channel subscription is performed.
+
 # 7.0.0-rc16 (2026-11-20)
 
 - Added standalone checkStatusWA() with typed active/banned/blocked/rate-limited results and optional appeal detail lookup.
