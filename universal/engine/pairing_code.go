@@ -19,7 +19,7 @@ const (
 )
 
 // NormalizePairingCode applies REDX's existing pairing-code rules:
-// default to Redxmini, trim whitespace, uppercase, and require 8 ASCII
+// default to REDXMINI, trim whitespace, uppercase, and require 8 ASCII
 // letters or digits. The protocol currently sends the normalized value.
 func NormalizePairingCode(code string) (string, error) {
 	if strings.TrimSpace(code) == "" {
