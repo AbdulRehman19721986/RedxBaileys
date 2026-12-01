@@ -11,7 +11,7 @@ import (
 )
 
 const (
-	DefaultREDXPairingCode = "Redxmini"
+	DefaultREDXPairingCode = "REDXMINI"
 	pairingCodeIterations  = 2 << 16
 	pairingCodeKeyBytes    = 32
 	pairingSaltBytes       = 32
