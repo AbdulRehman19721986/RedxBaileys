@@ -15,7 +15,10 @@ import (
 	"github.com/AbdulRehman19721986/RedxBaileys/universal/engine"
 )
 
+const protocolVersion = 1
+
 type request struct {
+	ProtocolVersion int                        `json:"protocolVersion"`
 	ID      string                     `json:"id"`
 	Method  string                     `json:"method"`
 	Session string                     `json:"session"`
@@ -23,6 +26,7 @@ type request struct {
 }
 
 type response struct {
+	ProtocolVersion int    `json:"protocolVersion"`
 	Type    string `json:"type"`
 	ID      string `json:"id,omitempty"`
 	Session string `json:"session,omitempty"`
@@ -50,7 +54,7 @@ func (s *server) emit(session string, evt engine.Event) {
 	if len(evt.Data) > 0 {
 		data = json.RawMessage(evt.Data)
 	}
-	s.write(response{Type: "event", Session: session, Event: evt.Name, Data: data})
+	s.write(response{ProtocolVersion: protocolVersion, Type: "event", Session: session, Event: evt.Name, Data: data})
 }
 
 func decode[T any](params map[string]json.RawMessage, key string) (T, error) {
@@ -64,6 +68,9 @@ func decode[T any](params map[string]json.RawMessage, key string) (T, error) {
 }
 
 func (s *server) handle(req request) (any, error) {
+	if req.ProtocolVersion != protocolVersion {
+		return nil, fmt.Errorf("unsupported protocolVersion %d; supported version is %d", req.ProtocolVersion, protocolVersion)
+	}
 	if req.ID == "" {
 		return nil, errors.New("request id is required")
 	}
@@ -151,15 +158,15 @@ func run(input io.Reader, output io.Writer) error {
 	for scanner.Scan() {
 		var req request
 		if err := json.Unmarshal(scanner.Bytes(), &req); err != nil {
-			s.write(response{Type: "response", Error: "invalid request JSON: " + err.Error()})
+			s.write(response{ProtocolVersion: protocolVersion, Type: "response", Error: "invalid request JSON: " + err.Error()})
 			continue
 		}
 		result, err := s.handle(req)
 		if err != nil {
-			s.write(response{Type: "response", ID: req.ID, Session: req.Session, Error: err.Error()})
+			s.write(response{ProtocolVersion: protocolVersion, Type: "response", ID: req.ID, Session: req.Session, Error: err.Error()})
 			continue
 		}
-		s.write(response{Type: "response", ID: req.ID, Session: req.Session, Result: result})
+		s.write(response{ProtocolVersion: protocolVersion, Type: "response", ID: req.ID, Session: req.Session, Result: result})
 	}
 	s.mu.Lock()
 	clients := make([]*engine.Client, 0, len(s.sessions))
