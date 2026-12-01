@@ -24,7 +24,8 @@
   "files": [
     "lib/**/*",
     "WAProto/**/*",
-    "engine-requirements.js"
+    "engine-requirements.js",
+    "universal/**/*"
   ],
   "scripts": {
     "build:all": "npm run build && npm run build:docs",
