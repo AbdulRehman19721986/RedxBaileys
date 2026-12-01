@@ -85,34 +85,34 @@ var redxCompanionProfileOnce sync.Once
 
 func configureREDXCompanionProfile() {
 	redxCompanionProfileOnce.Do(func() {
-	// Match REDX's current Android-phone companion registration profile. WhatsApp
-	// fanouts some View Once messages only to Android companions.
-	store.DeviceProps.Os = proto.String("Chrome")
-	store.DeviceProps.PlatformType = waCompanionReg.DeviceProps_ANDROID_PHONE.Enum()
-	store.DeviceProps.Version = &waCompanionReg.DeviceProps_AppVersion{
-		Primary: proto.Uint32(10), Secondary: proto.Uint32(15), Tertiary: proto.Uint32(7),
-	}
-	store.DeviceProps.HistorySyncConfig = &waCompanionReg.DeviceProps_HistorySyncConfig{
-		StorageQuotaMb: proto.Uint32(10240),
-		InlineInitialPayloadInE2EeMsg: proto.Bool(true),
-		SupportCallLogHistory: proto.Bool(false),
-		SupportBotUserAgentChatHistory: proto.Bool(true),
-		SupportCagReactionsAndPolls: proto.Bool(true),
-		SupportBizHostedMsg: proto.Bool(true),
-		SupportRecentSyncChunkMessageCountTuning: proto.Bool(true),
-		SupportHostedGroupMsg: proto.Bool(true),
-		SupportFbidBotChatHistory: proto.Bool(true),
-		SupportMessageAssociation: proto.Bool(true),
-		SupportGroupHistory: proto.Bool(false),
-	}
+		// Match REDX's current Android-phone companion registration profile. WhatsApp
+		// fanouts some View Once messages only to Android companions.
+		store.DeviceProps.Os = proto.String("Chrome")
+		store.DeviceProps.PlatformType = waCompanionReg.DeviceProps_ANDROID_PHONE.Enum()
+		store.DeviceProps.Version = &waCompanionReg.DeviceProps_AppVersion{
+			Primary: proto.Uint32(10), Secondary: proto.Uint32(15), Tertiary: proto.Uint32(7),
+		}
+		store.DeviceProps.HistorySyncConfig = &waCompanionReg.DeviceProps_HistorySyncConfig{
+			StorageQuotaMb: proto.Uint32(10240),
+			InlineInitialPayloadInE2EeMsg: proto.Bool(true),
+			SupportCallLogHistory: proto.Bool(false),
+			SupportBotUserAgentChatHistory: proto.Bool(true),
+			SupportCagReactionsAndPolls: proto.Bool(true),
+			SupportBizHostedMsg: proto.Bool(true),
+			SupportRecentSyncChunkMessageCountTuning: proto.Bool(true),
+			SupportHostedGroupMsg: proto.Bool(true),
+			SupportFbidBotChatHistory: proto.Bool(true),
+			SupportMessageAssociation: proto.Bool(true),
+			SupportGroupHistory: proto.Bool(false),
+		}
 
-	store.BaseClientPayload.UserAgent.Platform = waWa6.ClientPayload_UserAgent_ANDROID.Enum()
-	store.BaseClientPayload.UserAgent.OsVersion = proto.String("14.4.1")
-	store.BaseClientPayload.UserAgent.Device = proto.String("Mac")
-	store.BaseClientPayload.UserAgent.OsBuildNumber = proto.String("23E224")
-	store.BaseClientPayload.UserAgent.LocaleLanguageIso6391 = proto.String("en")
-	store.BaseClientPayload.UserAgent.LocaleCountryIso31661Alpha2 = proto.String("US")
-	store.BaseClientPayload.WebInfo = nil
+		store.BaseClientPayload.UserAgent.Platform = waWa6.ClientPayload_UserAgent_ANDROID.Enum()
+		store.BaseClientPayload.UserAgent.OsVersion = proto.String("14.4.1")
+		store.BaseClientPayload.UserAgent.Device = proto.String("Mac")
+		store.BaseClientPayload.UserAgent.OsBuildNumber = proto.String("23E224")
+		store.BaseClientPayload.UserAgent.LocaleLanguageIso6391 = proto.String("en")
+		store.BaseClientPayload.UserAgent.LocaleCountryIso31661Alpha2 = proto.String("US")
+		store.BaseClientPayload.WebInfo = nil
 	})
 }
 
