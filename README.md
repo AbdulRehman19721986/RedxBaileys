@@ -4,9 +4,9 @@
 
 <div align="center">
 
-# RedxBaileys — v7.0.0-rc16
+# RedxBaileys — v7.0.0-redx.1
 
-**Fork of [@WhiskeySockets/Baileys](https://github.com/WhiskeySockets/Baileys) — patched for WhatsApp November 2026 compatibility.**
+**REDX-maintained Baileys WebSocket library, based on [@WhiskeySockets/Baileys](https://github.com/WhiskeySockets/Baileys).**
 
 Maintained by **Abdul Rehman Rajpoot**
 
@@ -17,7 +17,7 @@ Maintained by **Abdul Rehman Rajpoot**
 ## What is RedxBaileys?
 
 RedxBaileys is a patched fork of the Baileys WebSocket library for WhatsApp Web.  
-It fixes all breaking issues introduced by WhatsApp's **November 2026** protocol update, so your bots and automations keep working without modification.
+It carries targeted compatibility fixes for recent WhatsApp Web protocol changes. WhatsApp may change server-side behavior without notice, so compatibility is not guaranteed for every account or message type.
 
 ---
 
