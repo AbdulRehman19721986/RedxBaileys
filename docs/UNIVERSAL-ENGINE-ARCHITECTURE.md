@@ -81,3 +81,24 @@ Do not claim a fixed RAM target or superiority over whatsmeow until repeatable m
 - Do not remove the current Baileys backend before parity.
 - Do not promise impossible recovery of View Once media withheld by WhatsApp.
 - Do not bypass WhatsApp account protections or build spam/evasion functionality.
+
+## Performance and memory contract
+
+The new engine is not accepted merely because it is written in Go. It must demonstrate lower steady-state memory and lower event latency than the current REDX TypeScript backend on the same host and workload.
+
+Current prototype optimization:
+- Protocol callbacks enqueue already-normalized events into a bounded 64-event FIFO. IPC/stdout delivery runs on a dedicated worker, keeping slow consumer writes off the whatsmeow callback goroutine.
+- The queue applies backpressure when full; it does not discard incoming message events. Shutdown drains queued events before the worker exits.
+- The queue is deliberately small to constrain retained event payloads. This is a count bound, not yet a byte-weighted bound; large payload transport must move to binary frames before media APIs are enabled.
+
+Required next optimizations:
+1. Replace count-only event buffering with byte-weighted backpressure and configurable limits.
+2. Use binary IPC frames for media and large protobuf payloads; never base64 media through JSON.
+3. Avoid repeated protobuf/JSON marshal-unmarshal cycles by mapping only fields required by the compatibility adapter.
+4. Profile whatsmeow history sync, SQL queries, Signal sessions, message retry stores, and caches; disable only features that REDX can prove are unnecessary without breaking LID mappings or session correctness.
+5. Reuse bounded buffers only where ownership is explicit; never pool buffers that escape to callers or concurrent handlers.
+6. Add heap profiles, allocation benchmarks, GC pause/CPU metrics, and long-running soak tests.
+7. Benchmark idle, connected, message burst, reconnect, and media workloads on identical machines against the existing TypeScript backend.
+
+No fixed RAM figure, speed multiplier, or “faster than whatsmeow” claim is valid until those measurements are checked into the repository.
+
