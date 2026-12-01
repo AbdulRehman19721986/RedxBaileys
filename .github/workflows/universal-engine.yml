@@ -1,0 +1,39 @@
+name: REDX Universal Engine
+
+on:
+  push:
+    branches:
+      - feat/universal-node-go-core
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+jobs:
+  go-engine:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.27.4'
+          cache-dependency-path: universal/go.sum
+
+      - name: Resolve dependencies
+        working-directory: universal
+        run: go mod tidy
+
+      - name: Test Go engine
+        working-directory: universal
+        run: go test -race ./...
+
+      - name: Vet Go engine
+        working-directory: universal
+        run: go vet ./...
+
+      - name: Build sidecar
+        working-directory: universal
+        run: go build -trimpath -ldflags="-s -w" -o ../redx-engine ./cmd/redx-engine
