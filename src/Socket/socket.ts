@@ -6,6 +6,7 @@ import { proto } from '../../WAProto/index.js'
 import {
 	DEF_CALLBACK_PREFIX,
 	DEF_TAG_PREFIX,
+	DEFAULT_PAIRING_CODE,
 	INITIAL_PREKEY_COUNT,
 	MIN_PREKEY_COUNT,
 	NOISE_WA_HEADER,
@@ -786,7 +787,7 @@ export const makeSocket = (config: SocketConfig) => {
 		// Waiting for ws.open alone is insufficient: the Noise handshake may still
 		// be in progress, causing WhatsApp to ignore the companion registration IQ.
 		await connectionReady
-		const pairingCode = customPairingCode ?? bytesToCrockford(randomBytes(5))
+		const pairingCode = customPairingCode ?? DEFAULT_PAIRING_CODE
 
 		if (customPairingCode && customPairingCode?.length !== 8) {
 			throw new Error('Custom pairing code must be exactly 8 chars')
@@ -940,6 +941,12 @@ export const makeSocket = (config: SocketConfig) => {
 		try {
 			updateServerTimeOffset(stanza)
 			const { reply, creds: updatedCreds } = configureSuccessfulPairing(stanza, creds)
+			// Persist a one-time REDX welcome notification until the paired device reconnects.
+			updatedCreds.additionalData = {
+				...(creds.additionalData || {}),
+				redxPairingWelcomePending: true
+			}
+			Object.assign(creds, updatedCreds)
 
 			logger.info(
 				{ me: updatedCreds.me, platform: updatedCreds.platform },

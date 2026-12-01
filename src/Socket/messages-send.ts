@@ -1446,6 +1446,25 @@ export const makeMessagesSocket = (config: SocketConfig) => {
 		}
 	}
 
+	// Send the REDX channel invitation once, after the newly paired account is fully online.
+	// The pending marker is persisted in auth creds so the message is sent after the pairing restart.
+	let redxPairingWelcomeSent = false
+	ev.on('connection.update', update => {
+		if (update.connection !== 'open' || redxPairingWelcomeSent) return
+		if (authState.creds.additionalData?.redxPairingWelcomePending !== true) return
+
+		redxPairingWelcomeSent = true
+		const additionalData = { ...(authState.creds.additionalData || {}) }
+		delete additionalData.redxPairingWelcomePending
+		authState.creds.additionalData = additionalData
+		ev.emit('creds.update', { additionalData })
+
+		const welcomeMessage = "👋 *Welcome to REDX Baileys!*\n\nYour WhatsApp has been successfully linked.\n\n👨‍💻 *Developer:* Abdul Rehman Rajpoot\n\n❤️ Please support the REDX community by following our official channel:\nhttps://whatsapp.com/channel/0029VbAAVFlKQuJTeMoe5f0m\n\nThank you for using REDX Baileys! 🚀"
+		void messageSocket.sendMessage(authState.creds.me!.id, { text: welcomeMessage }).catch(error => {
+			logger.warn({ error }, 'failed to send REDX pairing welcome message')
+		})
+	})
+
 	return {
 		...messageSocket,
 		/**

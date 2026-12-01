@@ -4,7 +4,9 @@ import type { AuthenticationState, SocketConfig, WAVersion } from '../Types'
 import { Browsers } from '../Utils/browser-utils'
 import logger from '../Utils/logger'
 
-const version = [2, 3000, 1054670094]
+const version = [2, 3000, 1056491763]
+
+export const DEFAULT_PAIRING_CODE = 'Redxmini' // 8-character REDX default pairing code
 
 export const UNAUTHORIZED_CODES = [401, 403, 419]
 

@@ -4,9 +4,9 @@
 
 <div align="center">
 
-# RedxBaileys — v7.0.0-rc16
+# RedxBaileys — v7.0.0-redx.1
 
-**Fork of [@WhiskeySockets/Baileys](https://github.com/WhiskeySockets/Baileys) — patched for WhatsApp November 2026 compatibility.**
+**REDX-maintained Baileys WebSocket library, based on [@WhiskeySockets/Baileys](https://github.com/WhiskeySockets/Baileys).**
 
 Maintained by **Abdul Rehman Rajpoot**
 
@@ -17,7 +17,7 @@ Maintained by **Abdul Rehman Rajpoot**
 ## What is RedxBaileys?
 
 RedxBaileys is a patched fork of the Baileys WebSocket library for WhatsApp Web.  
-It fixes all breaking issues introduced by WhatsApp's **November 2026** protocol update, so your bots and automations keep working without modification.
+It carries targeted compatibility fixes for recent WhatsApp Web protocol changes. WhatsApp may change server-side behavior without notice, so compatibility is not guaranteed for every account or message type.
 
 ---
 
@@ -220,3 +220,47 @@ import { checkStatusWA } from 'redxbailays-v1'
 const result = await checkStatusWA('923001234567')
 console.log(result.status, result.isBanned)
 ```
+
+
+## REDX additions — 7.0.0-redx.1
+
+Maintained by **Abdul Rehman Rajpoot**. This package preserves the upstream MIT license and required WhiskeySockets attribution.
+
+### Default pairing code
+
+The default custom pairing code is **`Redxmini`** (exactly 8 characters). You can override it per connection:
+
+```ts
+const code = await sock.requestPairingCode(phoneNumber) // Redxmini
+// or
+const code = await sock.requestPairingCode(phoneNumber, 'MyCode12')
+```
+
+Custom codes must be exactly 8 characters. Pairing still uses WhatsApp's normal linked-device flow.
+
+### View Once compatibility
+
+The default companion browser is Android 15 mode. WhatsApp controls whether View Once content is fanned out to a linked device; this library cannot recover media that WhatsApp withholds or a quoted message whose media key is empty. On unsupported companion/account combinations, REDX emits an explicit `view_once_unavailable` stub instead of pretending the media can be downloaded. Re-pairing may be required when changing companion platform, and WhatsApp Business account behavior can differ.
+
+### Rich messages and 17 in-chat games
+
+The games and AIRich toolkit are an optional companion package, not part of the WhatsApp wire protocol. Install it in your bot project:
+
+```bash
+npm install @qadeer-xtech/rich
+```
+
+Then use the socket created by REDX Baileys:
+
+```ts
+import { sendArcade, listText } from '@qadeer-xtech/rich/games'
+
+await sendArcade(sock, jid, 'all', { prefix: '.' })
+await sock.sendMessage(jid, { text: listText('.') })
+```
+
+Available packs: `classic`, `action`, `puzzle`, and `all`. Rich screens require a WhatsApp client that supports the rich message view; keep a normal text fallback in your bot.
+
+### WhatsApp Web protocol revision
+
+The bundled client revision is updated to `1056491763`, matching the upstream Baileys v7.0.0 release published on 1 December 2026. The Windows desktop web-subplatform now uses `WIN_HYBRID`, and media URLs using the placeholder host `a.whatsapp.net` fall back to the valid default media CDN when a direct path is present.
