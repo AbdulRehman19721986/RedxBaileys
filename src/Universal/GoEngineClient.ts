@@ -16,7 +16,10 @@ export type UniversalEngineStatus = {
 	lid?: string
 }
 
+const ENGINE_PROTOCOL_VERSION = 1
+
 type EngineFrame = {
+	protocolVersion?: number
 	type?: 'response' | 'event'
 	id?: string
 	event?: string
@@ -137,6 +140,11 @@ export class GoEngineClient extends EventEmitter {
 			return
 		}
 
+		if (frame.protocolVersion !== ENGINE_PROTOCOL_VERSION) {
+			this.emit('protocol.error', new Error(`Unsupported REDX engine protocol version: ${frame.protocolVersion ?? 'missing'}`))
+			return
+		}
+
 		if (frame.type === 'event' && frame.event) {
 			this.emit(frame.event, frame.data)
 			this.emit('engine.event', frame)
@@ -161,7 +169,7 @@ export class GoEngineClient extends EventEmitter {
 			return Promise.reject(new Error('REDX Go engine process is not running; call open() first'))
 		}
 		const id = String(++this.nextId)
-		const payload = JSON.stringify({ id, session: this.sessionId, method, params }) + '\n'
+		const payload = JSON.stringify({ protocolVersion: ENGINE_PROTOCOL_VERSION, id, session: this.sessionId, method, params }) + '\n'
 
 		return new Promise<T>((resolve, reject) => {
 			const timer = setTimeout(() => {
