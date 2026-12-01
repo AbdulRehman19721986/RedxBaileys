@@ -2,6 +2,7 @@ package engine
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -67,9 +68,19 @@ func NewClient(ctx context.Context, databasePath string, onEvent EventHandler) (
 	}
 
 	dsn := "file:" + filepath.ToSlash(absolutePath) + "?_foreign_keys=on&_journal_mode=WAL&_busy_timeout=5000"
-	container, err := sqlstore.New(ctx, "sqlite3", dsn, waLog.Noop)
+	db, err := sql.Open("sqlite3", dsn)
 	if err != nil {
-		return nil, fmt.Errorf("open WhatsApp session store: %w", err)
+		return nil, fmt.Errorf("open WhatsApp session database: %w", err)
+	}
+	// Each REDX session owns one SQLite file. A single bounded connection avoids
+	// an unbounded database/sql pool per session and prevents needless SQLite
+	// writer contention. WAL still permits concurrent readers from other tools.
+	db.SetMaxOpenConns(1)
+	db.SetMaxIdleConns(1)
+	container := sqlstore.NewWithDB(db, "sqlite3", waLog.Noop)
+	if err = container.Upgrade(ctx); err != nil {
+		_ = container.Close()
+		return nil, fmt.Errorf("upgrade WhatsApp session store: %w", err)
 	}
 
 	device, err := container.GetFirstDevice(ctx)
