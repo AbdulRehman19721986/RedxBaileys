@@ -1,0 +1,66 @@
+# REDX Universal Engine — Work Checkpoint (2026-12-02)
+
+## Repository safety
+- Repository: `AbdulRehman19721986/RedxBaileys`
+- Protected production baseline branch: `main`
+- Full backup branch: `backup/full-2026-12-02`
+- Full backup source commit: `428229d364ca79792f5cfe85efe939097595c74f`
+- Upgrade snapshot branch: `backup/upgrade-2026-12-02`
+- All Universal Engine changes are isolated on `feat/universal-node-go-core`.
+- Do not merge this feature branch into `main` or publish it until the release gates below pass.
+- REDX Mini Bot repository has not been modified.
+
+## User requirements
+- One WhatsApp protocol engine used through a Node.js SDK and a native Go SDK.
+- Existing Node bot source must not need edits after the final package replacement.
+- Existing Go applications should use a native Go API.
+- Preserve all REDX Baileys patches, including custom pairing code, Android 15 / View Once behavior, and the browser/session handoff used by the bot's .vv workflow.
+- Keep the bot architecture unchanged; all engine and adapter complexity stays inside the library.
+- Keep the existing Rust bridge where it improves crypto/App State hot paths; benchmark before replacing it.
+
+## Current implementation
+- Added an isolated Go module under `universal/`, pinned to whatsmeow revision `189ca997a8a88e0ae1b8849164a953993a8053ea`.
+- Added SQLite-backed Go session storage and a Go client wrapper.
+- Added a JSON Lines sidecar process supporting open, connect, phone pairing, text send, status, disconnect, and close.
+- Added Node `GoEngineClient` process adapter and exported it from the package entry point.
+- Added a basic incoming message event envelope with View Once, View Once V2 and View Once V2 Extension flags.
+- Configured the Go engine's shared whatsmeow device profile to match REDX's Android-phone companion registration profile; initialization is guarded by sync.Once for concurrent sessions.
+- Added tests for persistent session DB creation, Android companion profile and View Once flag forwarding.
+- Added API parity inventory, architecture, README preview and third-party license notice.
+- Added GitHub Actions checks for Go and Node builds.
+- Existing `makeWASocket` remains unchanged and is still the production default.
+
+## Verification
+- Node TypeScript package build passed on commit `59c8c374d5576a7c9dcc2e6974b6a60a91463916`.
+- Go dependencies resolved in Actions on the latest tested snapshots.
+- The current Go test/build workflow is still pending/in progress; do not claim current Go engine tests or binary build have passed until a completed successful run is verified.
+- Earlier workflow failures were CI setup/lockfile configuration and were addressed; they are not evidence of production runtime parity.
+
+## Known blockers — do not let users test production bot yet
+1. REDX custom pairing code (default `Redxmini`, uppercase normalization and custom-code argument) is not ported into the Go engine. Current whatsmeow phone pairing generates its own code.
+2. Full View Once parity is not complete: Android companion profile and event flags are mapped, but exact unavailable-fanout ACK/stub behavior and the bot-side .vv handoff still need parity tests.
+3. Baileys auth state and whatsmeow SQL/device stores are not byte-compatible. A safe migration or one-time re-pair plan is required; never point the Go engine at the existing Baileys auth directory.
+4. The Node sidecar adapter is experimental and is not a drop-in `makeWASocket` replacement yet.
+5. Media upload/download, message edits/deletes/reactions/polls/receipts/retries, groups, communities, business APIs, newsletters, history sync, app-state sync, LID/PN behavior, calls and complete event compatibility are not ported.
+6. Node sidecar binary packaging and cross-platform release distribution are not implemented.
+7. Benchmarking against the current REDX and upstream whatsmeow has not been performed.
+8. MPL-2.0 compliance must be reviewed before distributing the Go engine; preserve upstream notices and source availability obligations.
+
+## Next steps
+1. Verify latest Go test, vet and sidecar build workflow.
+2. Add a native Go SDK usage example and integration fixtures.
+3. Design a legal/maintainable whatsmeow fork or patch path for REDX custom pairing code and Android/View Once protocol parity.
+4. Implement binary-safe media transport; do not base64 large media through JSON.
+5. Port Baileys API/event surface in layers and add fixture-based parity tests.
+6. Implement safe auth migration/re-pair and multi-session persistence.
+7. Build Node adapter behind a compatibility layer while leaving current TypeScript engine as rollback backend.
+8. Run existing REDX tests unchanged, Node bot fixture without source edits, Go SDK fixture, live test-account checks and performance benchmarks.
+9. Only after all gates pass, open a reviewed PR and provide a bot-test package.
+
+## Important source locations
+- Architecture: `docs/UNIVERSAL-ENGINE-ARCHITECTURE.md`
+- API parity: `docs/BAILEYS-API-PARITY.md`
+- Go engine: `universal/engine/client.go`
+- Sidecar: `universal/cmd/redx-engine/main.go`
+- Node adapter: `src/Universal/GoEngineClient.ts`
+- Go tests: `universal/engine/client_test.go`
