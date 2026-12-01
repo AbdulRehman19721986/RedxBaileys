@@ -109,3 +109,38 @@ func TestIncomingViewOnceFlagsAreForwarded(t *testing.T) {
 		t.Fatalf("View Once flags were not all preserved: %+v", message)
 	}
 }
+
+
+func TestEventWorkerPreservesOrderAndDrainsOnShutdown(t *testing.T) {
+	received := make(chan string, 3)
+	client := &Client{
+		onEvent: func(evt Event) { received <- evt.Name },
+		eventQueue: make(chan Event, 64),
+		eventDone: make(chan struct{}),
+		workerDone: make(chan struct{}),
+	}
+	go client.runEventWorker()
+
+	client.eventQueue <- Event{Name: "first"}
+	client.eventQueue <- Event{Name: "second"}
+	client.eventQueue <- Event{Name: "third"}
+	close(client.eventDone)
+
+	select {
+	case <-client.workerDone:
+	case <-time.After(2 * time.Second):
+		t.Fatal("event worker did not stop")
+	}
+
+	want := []string{"first", "second", "third"}
+	for _, expected := range want {
+		select {
+		case got := <-received:
+			if got != expected {
+				t.Fatalf("event order = %q, want %q", got, expected)
+			}
+		default:
+			t.Fatalf("event %q was not delivered before shutdown", expected)
+		}
+	}
+}
