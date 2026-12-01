@@ -27,6 +27,8 @@ import (
 	_ "github.com/mattn/go-sqlite3"
 )
 
+const eventQueueCapacity = 64
+
 type Event struct {
 	Name string          `json:"name"`
 	Data json.RawMessage `json:"data"`
@@ -94,7 +96,7 @@ func NewClient(ctx context.Context, databasePath string, onEvent EventHandler) (
 		container: container,
 		client: client,
 		onEvent: onEvent,
-		eventQueue: make(chan Event, 64),
+		eventQueue: make(chan Event, eventQueueCapacity),
 		eventDone: make(chan struct{}),
 		workerDone: make(chan struct{}),
 	}
