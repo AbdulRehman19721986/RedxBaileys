@@ -1,7 +1,7 @@
 {
   "name": "redxbailays-v1",
   "type": "module",
-  "version": "7.0.0-redx.1",
+  "version": "7.0.0-redx.2",
   "description": "REDX-maintained Baileys WebSocket library for WhatsApp Web, with pairing, media and rich-message integration updates.",
   "keywords": [
     "whatsapp",
