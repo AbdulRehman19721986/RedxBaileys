@@ -941,6 +941,12 @@ export const makeSocket = (config: SocketConfig) => {
 		try {
 			updateServerTimeOffset(stanza)
 			const { reply, creds: updatedCreds } = configureSuccessfulPairing(stanza, creds)
+			// Persist a one-time REDX welcome notification until the paired device reconnects.
+			updatedCreds.additionalData = {
+				...(creds.additionalData || {}),
+				redxPairingWelcomePending: true
+			}
+			Object.assign(creds, updatedCreds)
 
 			logger.info(
 				{ me: updatedCreds.me, platform: updatedCreds.platform },
