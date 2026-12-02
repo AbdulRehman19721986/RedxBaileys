@@ -39,6 +39,8 @@ export type GoEngineSocket = {
   sendChatPresence(jid: string, state: 'composing' | 'paused', media?: string): Promise<unknown>
   readMessages(keys: Array<{ id: string }>, chat: string, sender?: string): Promise<unknown>
   downloadMessage(message: Record<string, unknown>): Promise<Buffer>
+  downloadMediaMessage(message: { message?: Record<string, unknown> } | Record<string, unknown>): Promise<Buffer>
+  requestPairingCode(phone: string, customPairingCode?: string): Promise<string>
   status(): Promise<UniversalEngineStatus>
   end(): Promise<void>
   logout(): Promise<void>
@@ -163,6 +165,14 @@ export async function makeGoEngineSocket(config: GoEngineSocketConfig): Promise<
       const path = await engine.downloadMessage(message)
       try { return await readFile(path) } finally { await unlink(path).catch(() => undefined) }
     },
+    downloadMediaMessage: async input => {
+      const message = (input as { message?: Record<string, unknown> }).message ?? input
+      return (await (async () => {
+        const path = await engine.downloadMessage(message as Record<string, unknown>)
+        try { return await readFile(path) } finally { await unlink(path).catch(() => undefined) }
+      })())
+    },
+    requestPairingCode: async (phone, customPairingCode) => engine.requestPairingCode(phone, customPairingCode),
     status: () => engine.status(),
     end,
     // whatsmeow session logout is intentionally not conflated with process close.
