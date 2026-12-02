@@ -77,7 +77,7 @@ export function makeGoEngineSocket(config: GoEngineSocketConfig): GoEngineSocket
     }
     ev.emit('engine.event', frame)
   })
-  for (const event of ['protocol.error', 'stderr', 'exit']) {
+  for (const event of ['protocol.error', 'engine.error', 'stderr', 'exit']) {
     engine.on(event, data => ev.emit(event, data))
   }
 
