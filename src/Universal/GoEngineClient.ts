@@ -84,6 +84,35 @@ export class GoEngineClient extends EventEmitter {
 		return this.request('sendText', { jid, text })
 	}
 
+	sendMedia(jid: string, media: Record<string, unknown>): Promise<string> {
+		if (!jid.trim()) return Promise.reject(new Error('jid is required'))
+		if (!media || typeof media !== 'object') return Promise.reject(new Error('media options are required'))
+		return this.request('sendMedia', { jid, media })
+	}
+
+	sendButton(jid: string, button: Record<string, unknown>): Promise<string> {
+		if (!jid.trim()) return Promise.reject(new Error('jid is required'))
+		return this.request('sendButton', { jid, button })
+	}
+
+	sendPoll(jid: string, poll: Record<string, unknown>): Promise<string> {
+		if (!jid.trim()) return Promise.reject(new Error('jid is required'))
+		return this.request('sendPoll', { jid, poll })
+	}
+
+	sendLocation(jid: string, location: Record<string, unknown>): Promise<string> {
+		if (!jid.trim()) return Promise.reject(new Error('jid is required'))
+		return this.request('sendLocation', { jid, location })
+	}
+
+	sendContact(jid: string, contacts: Array<Record<string, unknown>>): Promise<string> {
+		if (!jid.trim()) return Promise.reject(new Error('jid is required'))
+		if (!Array.isArray(contacts) || contacts.length === 0) {
+			return Promise.reject(new Error('at least one contact is required'))
+		}
+		return this.request('sendContact', { jid, contacts })
+	}
+
 	status(): Promise<UniversalEngineStatus> {
 		return this.request('status', {})
 	}
