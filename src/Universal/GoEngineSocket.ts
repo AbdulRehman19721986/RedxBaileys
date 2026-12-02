@@ -1,4 +1,5 @@
 import { EventEmitter } from 'node:events'
+import { readFile, unlink } from 'node:fs/promises'
 import { GoEngineClient, type UniversalEngineOptions, type UniversalEngineStatus } from './GoEngineClient'
 
 export type GoEngineSocketConfig = UniversalEngineOptions & {
@@ -152,7 +153,10 @@ export async function makeGoEngineSocket(config: GoEngineSocketConfig): Promise<
     presenceSubscribe: jid => engine.subscribePresence(jid),
     sendChatPresence: (jid, state, media = '') => engine.sendChatPresence(jid, state, media),
     readMessages: (keys, chat, sender = '') => engine.markRead(keys.map(key => key.id), chat, sender),
-    downloadMessage: async message => Buffer.from(await engine.downloadMessage(message), 'base64'),
+    downloadMessage: async message => {
+      const path = await engine.downloadMessage(message)
+      try { return await readFile(path) } finally { await unlink(path).catch(() => undefined) }
+    },
     status: () => engine.status(),
     end,
     // whatsmeow session logout is intentionally not conflated with process close.
