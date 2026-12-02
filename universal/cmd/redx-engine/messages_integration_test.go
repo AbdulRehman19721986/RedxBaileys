@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/AbdulRehman19721986/RedxBaileys/universal/engine"
+	"go.mau.fi/whatsmeow"
 )
 
 type fakeSession struct{}
@@ -19,6 +20,18 @@ func (fakeSession) SendButton(context.Context, string, engine.ButtonOptions) (st
 func (fakeSession) SendPoll(context.Context, string, engine.PollOptions) (string, error) { return "poll-id", nil }
 func (fakeSession) SendLocation(context.Context, string, engine.LocationOptions) (string, error) { return "location-id", nil }
 func (fakeSession) SendContact(context.Context, string, []engine.Contact) (string, error) { return "contact-id", nil }
+func (fakeSession) GetGroupInfo(context.Context, string) (any, error) { return nil, nil }
+func (fakeSession) GetJoinedGroups(context.Context) (any, error) { return nil, nil }
+func (fakeSession) CreateGroup(context.Context, engine.GroupCreateOptions) (any, error) { return nil, nil }
+func (fakeSession) LeaveGroup(context.Context, string) error { return nil }
+func (fakeSession) UpdateGroupParticipants(context.Context, string, []string, whatsmeow.ParticipantChange) (any, error) { return nil, nil }
+func (fakeSession) SetGroupName(context.Context, string, string) error { return nil }
+func (fakeSession) SetGroupTopic(context.Context, string, string) error { return nil }
+func (fakeSession) SendPresence(context.Context, string) error { return nil }
+func (fakeSession) SubscribePresence(context.Context, string) error { return nil }
+func (fakeSession) SendChatPresence(context.Context, string, string, string) error { return nil }
+func (fakeSession) MarkRead(context.Context, []string, string, string, int64, string) error { return nil }
+func (fakeSession) DownloadMessage(context.Context, json.RawMessage) (string, error) { return "", nil }
 func (fakeSession) Status() engine.Status { return engine.Status{Connected: true, LoggedIn: true} }
 func (fakeSession) Disconnect() {}
 func (fakeSession) Close() error { return nil }
