@@ -55,3 +55,7 @@ The Whatsmeow device store is not byte-compatible with Baileys/libsignal auth fi
 ## View Once and .vv preservation
 
 Whatsmeow's event model exposes `IsViewOnce`, `IsViewOnceV2`, and `IsViewOnceV2Extension`. The adapter maps the first two flags into the event envelope for parity work. REDX's Android 15 browser identity, unavailable-fanout ACK/stub behavior, and bot-side .vv handoff remain explicit acceptance tests; this initial Go proof of concept does not claim parity for those behaviors.
+
+## Experimental Node.js facade
+
+The package exports `makeGoEngineSocket` as a separate opt-in API. It opens the Go sidecar and optionally connects. The current facade maps only text `sendMessage` to the Go engine and forwards engine events when emitted. It is not a drop-in Baileys socket. Existing Baileys auth state cannot currently be migrated automatically into whatsmeow SQLite; pair a separate Go session and use a separate database path. The default `makeWASocket` implementation remains the original Node.js Baileys implementation.
