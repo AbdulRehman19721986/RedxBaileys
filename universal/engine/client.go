@@ -97,6 +97,7 @@ func NewClient(ctx context.Context, databasePath string, onEvent EventHandler) (
 	}
 
 	client := whatsmeow.NewClient(device, waLog.Noop)
+	client.EnableAutoReconnect = true
 	result := &Client{
 		container: container,
 		client: client,
@@ -310,7 +311,18 @@ func (c *Client) Connect() error {
 	if closed || client == nil {
 		return errors.New("REDX engine client is closed")
 	}
+	client.EnableAutoReconnect = true
 	return client.Connect()
+}
+
+// KeepAlive enables whatsmeow native websocket ping/pong and automatic recovery.
+func (c *Client) KeepAlive() error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.closed || c.client == nil { return errors.New("REDX engine client is closed") }
+	c.autoReconnect = true
+	c.client.EnableAutoReconnect = true
+	return nil
 }
 
 func (c *Client) PairPhone(ctx context.Context, phone string) (string, error) {
@@ -382,6 +394,7 @@ func (c *Client) Disconnect() {
 	closed := c.closed
 	c.mu.RUnlock()
 	if !closed && client != nil {
+		client.EnableAutoReconnect = false
 		client.Disconnect()
 	}
 }
