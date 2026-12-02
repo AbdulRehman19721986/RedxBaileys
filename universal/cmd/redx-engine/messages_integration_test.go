@@ -38,11 +38,13 @@ func TestCLIProtocolAllSendMethods(t *testing.T) {
 		{"protocolVersion":1,"id":"9","method":"close","session":"s"},
 	}
 	var input strings.Builder
-	for _,request:=range requests { b,err:=json.Marshal(request); if err!=nil {t.Fatal(err)}; input.Write(b); input.WriteByte('\n') }
+	for _,request:=range requests { b,err:=json.Marshal(request); if err!=nil {t.Fatal(err)}; input.Write(b); input.WriteByte('
+') }
 	var output strings.Builder
 	factory:=func(context.Context,string,engine.EventHandler)(sessionClient,error){return fakeSession{},nil}
 	if err:=runWithFactory(strings.NewReader(input.String()),&output,factory); err!=nil {t.Fatalf("run CLI: %v",err)}
-	lines:=strings.Split(strings.TrimSpace(output.String()),"\n")
+	lines:=strings.Split(strings.TrimSpace(output.String()),"
+")
 	if len(lines)!=len(requests){t.Fatalf("responses=%d want=%d: %s",len(lines),len(requests),output.String())}
 	want:=[]string{"","","", "text-id","media-id","button-id","poll-id","location-id","contact-id",""}
 	for i,line:=range lines {
