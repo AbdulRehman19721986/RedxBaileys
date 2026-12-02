@@ -51,7 +51,11 @@ type Client struct {
 	eventWG sync.WaitGroup
 	qrReady chan struct{}
 	qrReadyOnce sync.Once
-	closed    bool
+	reconnectSignal chan struct{}
+	reconnectStop chan struct{}
+	reconnectWG sync.WaitGroup
+	autoReconnect bool
+	closed bool
 }
 
 type Status struct {
@@ -107,9 +111,9 @@ func NewClient(ctx context.Context, databasePath string, onEvent EventHandler) (
 		eventDone: make(chan struct{}),
 		workerDone: make(chan struct{}),
 		qrReady: make(chan struct{}),
-	\treconnectSignal: make(chan struct{}, 1),
-	\treconnectStop: make(chan struct{}),
-	\tautoReconnect: true,
+	reconnectSignal: make(chan struct{}, 1),
+	reconnectStop: make(chan struct{}),
+	autoReconnect: true,
 	}
 	go result.runEventWorker()
 	result.reconnectWG.Add(1)
@@ -180,6 +184,10 @@ func (c *Client) handleWhatsmeowEvent(raw any) {
 		c.emit("pair.error", map[string]any{"error": message})
 	case *events.Disconnected:
 		c.emit("connection.update", map[string]any{"connection": "close"})
+		c.mu.RLock()
+		reconnect := c.autoReconnect && !c.closed && c.client != nil && c.client.IsLoggedIn()
+		c.mu.RUnlock()
+		if reconnect && c.reconnectSignal != nil { select { case c.reconnectSignal <- struct{}{}: default: } }
 	case *events.Message:
 		messageJSON, err := protojson.Marshal(evt.Message)
 		if err != nil {
@@ -310,6 +318,9 @@ func (c *Client) runReconnectWorker() {
 }
 
 func (c *Client) Connect() error {
+	c.mu.Lock()
+	c.autoReconnect = true
+	c.mu.Unlock()
 	c.mu.RLock()
 	closed := c.closed
 	client := c.client
@@ -395,6 +406,9 @@ func (c *Client) Status() Status {
 }
 
 func (c *Client) Disconnect() {
+	c.mu.Lock()
+	c.autoReconnect = false
+	c.mu.Unlock()
 	c.mu.RLock()
 	client := c.client
 	closed := c.closed
@@ -412,12 +426,15 @@ func (c *Client) Close() error {
 		return nil
 	}
 	c.closed = true
+	c.autoReconnect = false
 	client := c.client
 	container := c.container
 	handlerID := c.handlerID
 	c.mu.Unlock()
 
+	if c.reconnectStop != nil { close(c.reconnectStop) }
 	if client != nil {
+		client.EnableAutoReconnect = false
 		client.RemoveEventHandler(handlerID)
 		client.Disconnect()
 	}
