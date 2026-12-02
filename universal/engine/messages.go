@@ -3,6 +3,7 @@ package engine
 import (
 	"context"
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/hex"
 	"errors"
 	"fmt"
@@ -125,7 +126,7 @@ func (c *Client) SendPoll(ctx context.Context, jid string, opts PollOptions) (st
 	if len(opts.Options)<2 || len(opts.Options)>12 { return "",errors.New("poll requires 2 to 12 options") }
 	count:=opts.SelectableOptions; if count==0 { count=1 }; if count<1 || count>len(opts.Options) { return "",errors.New("selectableOptions must be between 1 and option count") }
 	seen:=map[string]bool{}; choices:=make([]*waE2E.PollCreationMessage_Option,0,len(opts.Options))
-	for _, option:=range opts.Options { option=strings.TrimSpace(option); if option=="" || seen[option] { return "",errors.New("poll options must be non-empty and unique") }; seen[option]=true; hash:=make([]byte,32); if _,err:=rand.Read(hash); err!=nil{return "",err}; choices=append(choices,&waE2E.PollCreationMessage_Option{OptionName:proto.String(option),OptionHash:proto.String(hex.EncodeToString(hash))}) }
+	for _, option:=range opts.Options { option=strings.TrimSpace(option); if option=="" || seen[option] { return "",errors.New("poll options must be non-empty and unique") }; seen[option]=true; hash:=sha256.Sum256([]byte(option)); choices=append(choices,&waE2E.PollCreationMessage_Option{OptionName:proto.String(option),OptionHash:proto.String(hex.EncodeToString(hash[:]))}) }
 	key:=make([]byte,32); if _,err:=rand.Read(key); err!=nil{return "",err}
 	msg:=&waE2E.Message{PollCreationMessage:&waE2E.PollCreationMessage{EncKey:key,Name:proto.String(opts.Question),Options:choices,SelectableOptionsCount:proto.Uint32(uint32(count)),PollContentType:waE2E.PollContentType_TEXT.Enum(),PollType:waE2E.PollType_POLL.Enum()}}
 	return c.sendMessage(ctx,jid,msg)
@@ -133,7 +134,12 @@ func (c *Client) SendPoll(ctx context.Context, jid string, opts PollOptions) (st
 
 func (c *Client) SendLocation(ctx context.Context,jid string,opts LocationOptions)(string,error){
 	if opts.Latitude < -90 || opts.Latitude > 90 || opts.Longitude < -180 || opts.Longitude > 180 { return "",errors.New("invalid latitude or longitude") }
-	msg:=&waE2E.Message{LocationMessage:&waE2E.LocationMessage{DegreesLatitude:proto.Float64(opts.Latitude),DegreesLongitude:proto.Float64(opts.Longitude),Name:optionalString(opts.Name),Address:optionalString(opts.Address),URL:optionalString(opts.URL),Comment:optionalString(opts.Comment),IsLive:proto.Bool(opts.Live),AccuracyInMeters:proto.Uint32(opts.AccuracyMeters),SpeedInMps:proto.Float32(opts.SpeedMetersPerSecond)}}
+	var msg *waE2E.Message
+	if opts.Live {
+		msg = &waE2E.Message{LiveLocationMessage:&waE2E.LiveLocationMessage{DegreesLatitude:proto.Float64(opts.Latitude),DegreesLongitude:proto.Float64(opts.Longitude),AccuracyInMeters:proto.Uint32(opts.AccuracyMeters),SpeedInMps:proto.Float32(opts.SpeedMetersPerSecond),Caption:optionalString(opts.Comment),SequenceNumber:proto.Int64(0),TimeOffset:proto.Uint32(0)}}
+	} else {
+		msg = &waE2E.Message{LocationMessage:&waE2E.LocationMessage{DegreesLatitude:proto.Float64(opts.Latitude),DegreesLongitude:proto.Float64(opts.Longitude),Name:optionalString(opts.Name),Address:optionalString(opts.Address),URL:optionalString(opts.URL),Comment:optionalString(opts.Comment),AccuracyInMeters:proto.Uint32(opts.AccuracyMeters),SpeedInMps:proto.Float32(opts.SpeedMetersPerSecond)}}
+	}
 	return c.sendMessage(ctx,jid,msg)
 }
 
