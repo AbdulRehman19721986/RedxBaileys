@@ -3,7 +3,7 @@ package main
 import (
 	"bufio"
 	"context"
-	"encoding/json"
+	"encoding/json"\n\t"encoding/base64"
 	"errors"
 	"fmt"
 	"io"
@@ -140,7 +140,7 @@ func (s *server) handle(req request) (any, error) {
 			jid, err := decode[string](req.Params, "jid"); if err != nil { return nil, err }
 			var options engine.MediaOptions
 			if err = json.Unmarshal(req.Params["media"], &options); err != nil { return nil, fmt.Errorf("decode media: %w", err) }
-			if len(options.Data)==0 { var encoded string; if raw,ok:=req.Params["data"]; ok { if err=json.Unmarshal(raw,&encoded); err!=nil{return nil,err}; options.Data=[]byte(encoded) } }
+			if len(options.Data)==0 { var encoded string; if raw,ok:=req.Params["data"]; ok { if err=json.Unmarshal(raw,&encoded); err!=nil{return nil,err}; decoded, decodeErr := base64.StdEncoding.DecodeString(encoded); if decodeErr != nil { return nil, fmt.Errorf("decode media data as base64: %w",decodeErr) }; options.Data=decoded } }
 			ctx,cancel:=context.WithTimeout(context.Background(),5*time.Minute); defer cancel()
 			return client.SendMedia(ctx,jid,options)
 		case "sendButton":
