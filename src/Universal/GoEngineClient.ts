@@ -117,6 +117,28 @@ export class GoEngineClient extends EventEmitter {
 		return this.request('sendContact', { jid, contacts })
 	}
 
+
+	getGroupInfo(jid: string): Promise<unknown> { return this.request('getGroupInfo', { jid }) }
+	getJoinedGroups(): Promise<unknown> { return this.request('getJoinedGroups', {}) }
+	createGroup(group: Record<string, unknown>): Promise<unknown> { return this.request('createGroup', { group }) }
+	leaveGroup(jid: string): Promise<unknown> { return this.request('leaveGroup', { jid }) }
+	updateGroupParticipants(jid: string, participants: string[], action: 'add' | 'remove' | 'promote' | 'demote'): Promise<unknown> {
+		return this.request('updateGroupParticipants', { jid, participants, action })
+	}
+	setGroupName(jid: string, value: string): Promise<unknown> { return this.request('setGroupName', { jid, value }) }
+	setGroupTopic(jid: string, value: string): Promise<unknown> { return this.request('setGroupTopic', { jid, value }) }
+	sendPresence(state: 'available' | 'unavailable'): Promise<unknown> { return this.request('sendPresence', { state }) }
+	subscribePresence(jid: string): Promise<unknown> { return this.request('subscribePresence', { jid }) }
+	sendChatPresence(jid: string, state: 'composing' | 'paused', media = ''): Promise<unknown> {
+		return this.request('sendChatPresence', { jid, state, media })
+	}
+	markRead(ids: string[], chat: string, sender = '', timestamp = Date.now() / 1000, receiptType = 'read'): Promise<unknown> {
+		return this.request('markRead', { ids, chat, sender, timestamp: Math.floor(timestamp), receiptType })
+	}
+	downloadMessage(message: Record<string, unknown>): Promise<string> {
+		return this.request('downloadMessage', { message })
+	}
+
 	status(): Promise<UniversalEngineStatus> {
 		return this.request('status', {})
 	}
