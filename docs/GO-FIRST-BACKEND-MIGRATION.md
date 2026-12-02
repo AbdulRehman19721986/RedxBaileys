@@ -140,3 +140,12 @@ Keepalive reduces idle disconnects; it cannot guarantee a connection through dev
 The CLI JSONL methods are `keepAlive`, `sendMedia`, `sendButton`, `sendPoll`, `sendLocation`, and `sendContact`. For `sendMedia`, provide `params.media` with `kind`, optional `mimeType`, `fileName`, `caption`, or `path`; alternatively pass base64 data in `params.data`. The native SDK request structs are exported from package `sdk`.
 
 The CLI integration test injects a deterministic fake session to verify the complete JSONL request/response lifecycle without sending real WhatsApp messages. A live send test still requires a paired WhatsApp account, a real recipient JID, and media fixtures.
+
+
+## December 2 Go API expansion
+
+The current experimental transport now includes group metadata/list/create/leave/participant changes/name/topic, presence updates/subscription/chat composing, read/played receipts, and encrypted incoming attachment download. These are available through the local JSONL sidecar, Node GoEngineClient, opt-in Go socket facade, and native Go SDK. Downloaded bytes are transferred through a local temporary file rather than JSON/base64 expansion.
+
+This does not close the parity gates. Group invite/approval/settings and community APIs, remaining message operations, exact Baileys event normalization, history/app-state completeness, custom REDX pairing handshake, exact View Once ACK/stub/.vv handoff, and binary streaming IPC remain open. The pairing-code derivation helper is not a substitute for wiring the custom code into the actual WhatsApp linking handshake.
+
+Authentication policy for this stage: keep Baileys auth files untouched; use a distinct whatsmeow SQLite database and explicitly re-pair once on a dedicated test account. There is no automatic cross-format auth migration claim. Do not point the SQLite store at the existing Baileys auth directory.
