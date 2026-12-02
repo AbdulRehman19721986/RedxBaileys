@@ -38,6 +38,8 @@ func NewClient(ctx context.Context, options Options, onEvent EventHandler) (*Cli
 
 func (c *Client) Connect() error { return c.core.Connect() }
 
+func (c *Client) KeepAlive() error { return c.core.KeepAlive() }
+
 func (c *Client) PairPhone(ctx context.Context, phone string) (string, error) {
 	return c.core.PairPhone(ctx, phone)
 }
