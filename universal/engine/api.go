@@ -86,7 +86,7 @@ func (c *Client) SendChatPresence(ctx context.Context, jid, state, media string)
 	chatState := types.ChatPresence(state)
 	chatMedia := types.ChatPresenceMedia(media)
 	if chatState != types.ChatPresenceComposing && chatState != types.ChatPresencePaused { return errors.New("chat presence state must be composing or paused") }
-	return client.SendChatPresence(ctx, chatState, chatMedia, chat)
+	return client.SendChatPresence(ctx, chat, chatState, chatMedia)
 }
 
 func (c *Client) MarkRead(ctx context.Context, ids []string, chat, sender string, timestamp int64, receiptType string) error {
