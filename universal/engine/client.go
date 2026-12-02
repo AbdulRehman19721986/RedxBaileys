@@ -188,6 +188,18 @@ func (c *Client) handleWhatsmeowEvent(raw any) {
 		reconnect := c.autoReconnect && !c.closed && c.client != nil && c.client.IsLoggedIn()
 		c.mu.RUnlock()
 		if reconnect && c.reconnectSignal != nil { select { case c.reconnectSignal <- struct{}{}: default: } }
+	case *events.Receipt:
+		c.emit("message-receipt.update", evt)
+	case *events.Presence:
+		c.emit("presence.update", evt)
+	case *events.ChatPresence:
+		c.emit("presence.update", evt)
+	case *events.GroupInfo:
+		c.emit("groups.update", evt)
+	case *events.JoinedGroup:
+		c.emit("groups.upsert", evt)
+	case *events.HistorySync:
+		c.emit("messaging-history.set", evt)
 	case *events.Message:
 		messageJSON, err := protojson.Marshal(evt.Message)
 		if err != nil {
