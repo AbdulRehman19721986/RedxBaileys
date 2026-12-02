@@ -18,7 +18,16 @@ type Options struct {
 	DatabasePath string
 }
 
-// Message types are aliases to the native engine request structures.\ntype MediaKind = engine.MediaKind\ntype MediaOptions = engine.MediaOptions\ntype Button = engine.Button\ntype ButtonOptions = engine.ButtonOptions\ntype PollOptions = engine.PollOptions\ntype LocationOptions = engine.LocationOptions\ntype Contact = engine.Contact\n\n// Status describes the current session connection and login state.
+// Message types are aliases to the native engine request structures.
+type MediaKind = engine.MediaKind
+type MediaOptions = engine.MediaOptions
+type Button = engine.Button
+type ButtonOptions = engine.ButtonOptions
+type PollOptions = engine.PollOptions
+type LocationOptions = engine.LocationOptions
+type Contact = engine.Contact
+
+// Status describes the current session connection and login state.
 type Status = engine.Status
 
 // Client is a native Go handle to one REDX WhatsApp session.
