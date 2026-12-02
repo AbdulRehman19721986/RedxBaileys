@@ -8,7 +8,7 @@ export type GoEngineSocketConfig = UniversalEngineOptions & {
 
 export type GoEngineMessageContent = {
   text?: string
-  image?: { url?: string; path?: string; data?: Buffer | Uint8Array | string; mimetype?: string; caption?: string; fileName?: string }
+  image?: { path?: string; data?: Buffer | Uint8Array | string; mimetype?: string; caption?: string; fileName?: string }
   video?: { url?: string; path?: string; data?: Buffer | Uint8Array | string; mimetype?: string; caption?: string; seconds?: number }
   audio?: { url?: string; path?: string; data?: Buffer | Uint8Array | string; mimetype?: string; ptt?: boolean; seconds?: number }
   document?: { url?: string; path?: string; data?: Buffer | Uint8Array | string; mimetype?: string; fileName?: string; caption?: string }
