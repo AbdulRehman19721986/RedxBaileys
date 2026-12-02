@@ -1,14 +1,15 @@
-# REDX Universal Engine — Go Core (Phase 1)
+# REDX Universal Engine — Go Core (experimental integration)
 
-This directory is the first isolated Go-engine proof of concept. It does not replace the current TypeScript Baileys implementation.
+The Go core and JSONL sidecar are implemented as an experimental engine. The TypeScript Baileys socket remains the production default; the Go sidecar is not yet a drop-in replacement.
 
 ## Current scope
 
 - Native Go client package backed by a pinned whatsmeow revision.
 - SQLite-backed multi-device session storage.
 - QR and phone-code pairing events.
-- Text-message sending.
-- Connection status and lifecycle events.
+- Text, media, button, poll, location, and contact sending RPCs.
+- Connection status, QR/phone pairing events, and lifecycle events.
+- Node.js JSONL client methods for all six sending operations.
 - JSON Lines process protocol for a future Node.js compatibility adapter.
 - Incoming message event mapping, including View Once wrapper metadata.
 
@@ -45,9 +46,11 @@ Events use `type=event`, `session`, `event`, and `data`. RPC replies use `type=r
 
 ## Compatibility status
 
-This is not yet a Baileys drop-in adapter. The existing `makeWASocket` API remains the default and is intentionally untouched. Before switching it, REDX must implement and test auth migration, full socket method coverage, event ordering, message/protobuf shape conversion, media upload/download, groups, newsletters, app-state sync, retries, and reconnect semantics.
+The current Node `GoEngineClient` exposes the JSONL sidecar operations directly, including rich-message send RPCs. It is not yet a Baileys `makeWASocket` drop-in adapter. The existing `makeWASocket` API remains the production default and is intentionally untouched.
 
-The Whatsmeow device store is not byte-compatible with Baileys/libsignal auth files. A one-time re-pair or a separately validated migration may be required. Do not point this engine at the existing Baileys auth directory.
+Before routing existing bots through Go, REDX still needs a Baileys-compatible socket facade, exact event and protobuf conversion, incoming media handling, groups/contacts/receipts/app-state APIs, retry semantics, and end-to-end regression coverage for the existing REDX patches.
+
+The Whatsmeow device store is not byte-compatible with Baileys/libsignal auth files. No automatic Baileys-to-SQLite auth migration is implemented; a one-time re-pair or a separately validated migration may be required. Do not point this engine at the existing Baileys auth directory. Do not set a production bot to Go mode expecting existing Baileys credentials to be reused.
 
 ## View Once and .vv preservation
 
