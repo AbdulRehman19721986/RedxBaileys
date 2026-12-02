@@ -13,7 +13,7 @@ import (
 type fakeSession struct{}
 func (fakeSession) Connect() error { return nil }
 func (fakeSession) KeepAlive() error { return nil }
-func (fakeSession) PairPhone(context.Context, string) (string, error) { return "PAIRCODE", nil }
+func (fakeSession) PairPhoneWithCode(context.Context, string, string) (string, error) { return "PAIRCODE", nil }
 func (fakeSession) SendText(context.Context, string, string) (string, error) { return "text-id", nil }
 func (fakeSession) SendMedia(context.Context, string, engine.MediaOptions) (string, error) { return "media-id", nil }
 func (fakeSession) SendButton(context.Context, string, engine.ButtonOptions) (string, error) { return "button-id", nil }
