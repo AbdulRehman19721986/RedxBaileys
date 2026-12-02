@@ -188,6 +188,18 @@ func (c *Client) handleWhatsmeowEvent(raw any) {
 		reconnect := c.autoReconnect && !c.closed && c.client != nil && c.client.IsLoggedIn()
 		c.mu.RUnlock()
 		if reconnect && c.reconnectSignal != nil { select { case c.reconnectSignal <- struct{}{}: default: } }
+	case *events.Receipt:
+		c.emit("message-receipt.update", evt)
+	case *events.Presence:
+		c.emit("presence.update", evt)
+	case *events.ChatPresence:
+		c.emit("presence.update", evt)
+	case *events.GroupInfo:
+		c.emit("groups.update", evt)
+	case *events.JoinedGroup:
+		c.emit("groups.upsert", evt)
+	case *events.HistorySync:
+		c.emit("messaging-history.set", evt)
 	case *events.Message:
 		messageJSON, err := protojson.Marshal(evt.Message)
 		if err != nil {
@@ -343,6 +355,12 @@ func (c *Client) KeepAlive() error {
 }
 
 func (c *Client) PairPhone(ctx context.Context, phone string) (string, error) {
+	return c.PairPhoneWithCode(ctx, phone, "")
+}
+
+// PairPhoneWithCode requests a WhatsApp link code, using customCode when supplied.
+// An empty customCode retains whatsmeow's secure random-code behavior.
+func (c *Client) PairPhoneWithCode(ctx context.Context, phone, customCode string) (string, error) {
 	c.mu.RLock()
 	client := c.client
 	closed := c.closed
@@ -360,7 +378,7 @@ func (c *Client) PairPhone(ctx context.Context, phone string) (string, error) {
 	case <-ctx.Done():
 		return "", fmt.Errorf("wait for WhatsApp pairing readiness: %w", ctx.Err())
 	}
-	code, err := client.PairPhone(ctx, phone, true, whatsmeow.PairClientAndroid, "Chrome (Android)")
+	code, err := client.PairPhoneWithCode(ctx, phone, customCode, true, whatsmeow.PairClientAndroid, "Chrome (Android)")
 	if err != nil {
 		return "", err
 	}

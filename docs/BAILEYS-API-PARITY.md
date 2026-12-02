@@ -25,12 +25,12 @@ The compatibility target is the existing package API and event map, not just the
 | Connection | WebSocket lifecycle, Noise handshake, keepalive, reconnect signals, logout/end | Basic connect/disconnect; reconnect parity not established |
 | Authentication | Baileys credentials, libsignal key store, prekeys, app-state keys, multi-file auth | whatsmeow SQL device store only |
 | Pairing | QR, custom pairing code (default `REDXMINI`), uppercase normalization, registration and companion identity | QR and generated phone-linking code only; REDX custom-code parity is NOT implemented |
-| Messages | sendMessage, relayMessage, edit, delete, forward, reactions, polls, receipts, retry and ACK | Plain text send only |
-| Media | upload/download, encrypted media, retry, CDN fallback, thumbnail and metadata | Not implemented |
+| Messages | sendMessage, relayMessage, edit, delete, forward, reactions, polls, receipts, retry and ACK | Text/media/button/poll/location/contact sends; read/played receipts; edits, deletes, forwards and reactions remain incomplete |
+| Media | upload/download, encrypted media, retry, CDN fallback, thumbnail and metadata | Encrypted media upload and DownloadAny receive path; binary download uses local temp-file IPC; thumbnails, streaming and complete retry/CDN parity remain incomplete |
 | Message events | upsert/update/delete/reaction/media-update and history sync | Basic upsert envelope only |
 | View Once | wrapper handling, Android 15 companion profile, unavailable fanout ACK/stub, message metadata | Android-phone companion registration profile is now configured; View Once flags are exposed. Exact fanout ACK/stub parity is NOT implemented |
-| Chats | presence, profile, status, blocklist, chat modification, labels, quick replies, privacy and app-state sync | Not implemented |
-| Groups | metadata, create/leave, participant updates, invite links, approvals, settings and ephemeral mode | Not implemented |
+| Chats | presence, profile, status, blocklist, chat modification, labels, quick replies, privacy and app-state sync | Online/offline, composing/paused, presence subscription and read/played receipts; remaining chat APIs are incomplete |
+| Groups | metadata, create/leave, participant updates, invite links, approvals, settings and ephemeral mode | Metadata, joined groups, create/leave, participant add/remove/promote/demote, name and topic; invite/settings/approval parity remains incomplete |
 | Communities | create, linked groups, participants, invites, approvals and settings | Not implemented |
 | Business | business profile, catalog, collections, products, orders and cover images | Not implemented |
 | Newsletters | create/update, metadata, follow, mute, posts, reactions, polls and live updates | Not implemented |
@@ -80,3 +80,10 @@ A package swap may be source-compatible while still requiring a one-time WhatsAp
 - Native Go SDK fixture compiles and runs against the same engine.
 - RSS, CPU, reconnect latency, message latency, throughput and media peak memory are measured against the current REDX baseline and upstream whatsmeow.
 - MPL-2.0 notices/source obligations are reviewed before distributing the Go engine.
+
+
+## December 2 implementation additions (not a release claim)
+
+The experimental Go transport now exposes group metadata/list/create/leave/participant changes/name/topic, online/offline and chat composing/paused presence, presence subscription, read/played receipts, and encrypted attachment download. Matching JSONL, Node client/facade, and native Go SDK entry points were added. Incoming receipt, presence, group, joined-group and history-sync event types are forwarded from whatsmeow, but their JSON payloads are not yet normalized to exact Baileys event snapshots.
+
+Still blocked: REDX custom pairing-code protocol integration (the PBKDF2/AES helper exists but is not wired into whatsmeow's phone-linking handshake); Baileys auth-state migration (use a separate whatsmeow DB and a one-time re-pair while preserving the old auth folder); complete message operations and event parity; communities/business/newsletters/calls; exact View Once unavailable-fanout ACK/stub and .vv handoff parity; and binary streaming IPC. The Go facade remains opt-in and is not a drop-in `makeWASocket` replacement.

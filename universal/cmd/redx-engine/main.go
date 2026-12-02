@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/AbdulRehman19721986/RedxBaileys/universal/engine"
+	"go.mau.fi/whatsmeow"
 )
 
 const protocolVersion = 1
@@ -40,13 +41,25 @@ type response struct {
 type sessionClient interface {
 	Connect() error
 	KeepAlive() error
-	PairPhone(context.Context, string) (string, error)
+	PairPhoneWithCode(context.Context, string, string) (string, error)
 	SendText(context.Context, string, string) (string, error)
 	SendMedia(context.Context, string, engine.MediaOptions) (string, error)
 	SendButton(context.Context, string, engine.ButtonOptions) (string, error)
 	SendPoll(context.Context, string, engine.PollOptions) (string, error)
 	SendLocation(context.Context, string, engine.LocationOptions) (string, error)
 	SendContact(context.Context, string, []engine.Contact) (string, error)
+	GetGroupInfo(context.Context, string) (any, error)
+	GetJoinedGroups(context.Context) (any, error)
+	CreateGroup(context.Context, engine.GroupCreateOptions) (any, error)
+	LeaveGroup(context.Context, string) error
+	UpdateGroupParticipants(context.Context, string, []string, whatsmeow.ParticipantChange) (any, error)
+	SetGroupName(context.Context, string, string) error
+	SetGroupTopic(context.Context, string, string) error
+	SendPresence(context.Context, string) error
+	SubscribePresence(context.Context, string) error
+	SendChatPresence(context.Context, string, string, string) error
+	MarkRead(context.Context, []string, string, string, int64, string) error
+	DownloadMessage(context.Context, json.RawMessage) (string, error)
 	Status() engine.Status
 	Disconnect()
 	Close() error
@@ -115,7 +128,7 @@ func (s *server) handle(req request) (any, error) {
 		s.sessions[req.Session] = created
 		s.mu.Unlock()
 		return map[string]any{"opened": true}, nil
-	case "connect", "keepAlive", "pairPhone", "sendText", "sendMedia", "sendButton", "sendPoll", "sendLocation", "sendContact", "status", "disconnect", "close":
+	case "connect", "keepAlive", "pairPhone", "sendText", "sendMedia", "sendButton", "sendPoll", "sendLocation", "sendContact", "getGroupInfo", "getJoinedGroups", "createGroup", "leaveGroup", "updateGroupParticipants", "setGroupName", "setGroupTopic", "sendPresence", "subscribePresence", "sendChatPresence", "markRead", "downloadMessage", "status", "disconnect", "close":
 		if client == nil { return nil, fmt.Errorf("session %q is not open", req.Session) }
 		switch req.Method {
 		case "connect":
@@ -125,8 +138,9 @@ func (s *server) handle(req request) (any, error) {
 			return map[string]any{"enabled": true}, nil
 		case "pairPhone":
 			phone, err := decode[string](req.Params, "phone"); if err != nil { return nil, err }
+			customCode, _ := decode[string](req.Params, "customCode")
 			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second); defer cancel()
-			return client.PairPhone(ctx, phone)
+			return client.PairPhoneWithCode(ctx, phone, customCode)
 		case "sendText":
 			jid, err := decode[string](req.Params, "jid"); if err != nil { return nil, err }
 			message, err := decode[string](req.Params, "text"); if err != nil { return nil, err }
@@ -171,6 +185,60 @@ func (s *server) handle(req request) (any, error) {
 			if err = json.Unmarshal(req.Params["contacts"], &contacts); err != nil { return nil, fmt.Errorf("decode contacts: %w", err) }
 			ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second); defer cancel()
 			return client.SendContact(ctx, jid, contacts)
+		case "getGroupInfo":
+			jid, err := decode[string](req.Params, "jid"); if err != nil { return nil, err }
+			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second); defer cancel()
+			return client.GetGroupInfo(ctx, jid)
+		case "getJoinedGroups":
+			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second); defer cancel()
+			return client.GetJoinedGroups(ctx)
+		case "createGroup":
+			var options engine.GroupCreateOptions
+			if err := json.Unmarshal(req.Params["group"], &options); err != nil { return nil, fmt.Errorf("decode group: %w", err) }
+			ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second); defer cancel()
+			return client.CreateGroup(ctx, options)
+		case "leaveGroup":
+			jid, err := decode[string](req.Params, "jid"); if err != nil { return nil, err }
+			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second); defer cancel()
+			return map[string]any{"left": true}, client.LeaveGroup(ctx, jid)
+		case "updateGroupParticipants":
+			jid, err := decode[string](req.Params, "jid"); if err != nil { return nil, err }
+			participants, err := decode[[]string](req.Params, "participants"); if err != nil { return nil, err }
+			action, err := decode[string](req.Params, "action"); if err != nil { return nil, err }
+			ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second); defer cancel()
+			return client.UpdateGroupParticipants(ctx, jid, participants, whatsmeow.ParticipantChange(action))
+		case "setGroupName", "setGroupTopic":
+			jid, err := decode[string](req.Params, "jid"); if err != nil { return nil, err }
+			value, err := decode[string](req.Params, "value"); if err != nil { return nil, err }
+			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second); defer cancel()
+			if req.Method == "setGroupName" { return map[string]any{"updated": true}, client.SetGroupName(ctx, jid, value) }
+			return map[string]any{"updated": true}, client.SetGroupTopic(ctx, jid, value)
+		case "sendPresence":
+			state, err := decode[string](req.Params, "state"); if err != nil { return nil, err }
+			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second); defer cancel()
+			return map[string]any{"sent": true}, client.SendPresence(ctx, state)
+		case "subscribePresence":
+			jid, err := decode[string](req.Params, "jid"); if err != nil { return nil, err }
+			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second); defer cancel()
+			return map[string]any{"subscribed": true}, client.SubscribePresence(ctx, jid)
+		case "sendChatPresence":
+			jid, err := decode[string](req.Params, "jid"); if err != nil { return nil, err }
+			state, err := decode[string](req.Params, "state"); if err != nil { return nil, err }
+			media, _ := decode[string](req.Params, "media")
+			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second); defer cancel()
+			return map[string]any{"sent": true}, client.SendChatPresence(ctx, jid, state, media)
+		case "markRead":
+			ids, err := decode[[]string](req.Params, "ids"); if err != nil { return nil, err }
+			chat, err := decode[string](req.Params, "chat"); if err != nil { return nil, err }
+			sender, _ := decode[string](req.Params, "sender")
+			timestamp, _ := decode[int64](req.Params, "timestamp")
+			receiptType, _ := decode[string](req.Params, "receiptType")
+			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second); defer cancel()
+			return map[string]any{"marked": true}, client.MarkRead(ctx, ids, chat, sender, timestamp, receiptType)
+		case "downloadMessage":
+			raw, ok := req.Params["message"]; if !ok { return nil, errors.New("missing parameter \"message\"") }
+			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute); defer cancel()
+			return client.DownloadMessage(ctx, raw)
 		case "status":
 			return client.Status(), nil
 		case "disconnect":

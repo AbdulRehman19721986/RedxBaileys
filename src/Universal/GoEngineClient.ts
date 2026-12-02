@@ -66,22 +66,75 @@ export class GoEngineClient extends EventEmitter {
 		return this.request('connect', {})
 	}
 
+	keepAlive(): Promise<{ enabled: boolean }> {
+		return this.request('keepAlive', {})
+	}
+
 	pairPhone(phone: string): Promise<string> {
 		return this.request('pairPhone', { phone })
 	}
 
 	requestPairingCode(phone: string, customPairingCode?: string): Promise<string> {
-		if (customPairingCode !== undefined) {
-			if (!/^[A-Za-z0-9]{8}$/.test(customPairingCode.trim())) {
-				return Promise.reject(new Error('Pairing code must be exactly 8 letters or numbers'))
-			}
-			return Promise.reject(new Error('REDX custom pairing-code parity is not implemented in the Go engine yet'))
+		const customCode = (customPairingCode ?? 'REDXMINI').trim().toUpperCase()
+		if (!/^[A-Z0-9]{8}$/.test(customCode)) {
+			return Promise.reject(new Error('Pairing code must be exactly 8 letters or numbers'))
 		}
-		return this.pairPhone(phone)
+		return this.request('pairPhone', { phone, customCode })
 	}
 
 	sendText(jid: string, text: string): Promise<string> {
 		return this.request('sendText', { jid, text })
+	}
+
+	sendMedia(jid: string, media: Record<string, unknown>): Promise<string> {
+		if (!jid.trim()) return Promise.reject(new Error('jid is required'))
+		if (!media || typeof media !== 'object') return Promise.reject(new Error('media options are required'))
+		return this.request('sendMedia', { jid, media })
+	}
+
+	sendButton(jid: string, button: Record<string, unknown>): Promise<string> {
+		if (!jid.trim()) return Promise.reject(new Error('jid is required'))
+		return this.request('sendButton', { jid, button })
+	}
+
+	sendPoll(jid: string, poll: Record<string, unknown>): Promise<string> {
+		if (!jid.trim()) return Promise.reject(new Error('jid is required'))
+		return this.request('sendPoll', { jid, poll })
+	}
+
+	sendLocation(jid: string, location: Record<string, unknown>): Promise<string> {
+		if (!jid.trim()) return Promise.reject(new Error('jid is required'))
+		return this.request('sendLocation', { jid, location })
+	}
+
+	sendContact(jid: string, contacts: Array<Record<string, unknown>>): Promise<string> {
+		if (!jid.trim()) return Promise.reject(new Error('jid is required'))
+		if (!Array.isArray(contacts) || contacts.length === 0) {
+			return Promise.reject(new Error('at least one contact is required'))
+		}
+		return this.request('sendContact', { jid, contacts })
+	}
+
+
+	getGroupInfo(jid: string): Promise<unknown> { return this.request('getGroupInfo', { jid }) }
+	getJoinedGroups(): Promise<unknown> { return this.request('getJoinedGroups', {}) }
+	createGroup(group: Record<string, unknown>): Promise<unknown> { return this.request('createGroup', { group }) }
+	leaveGroup(jid: string): Promise<unknown> { return this.request('leaveGroup', { jid }) }
+	updateGroupParticipants(jid: string, participants: string[], action: 'add' | 'remove' | 'promote' | 'demote'): Promise<unknown> {
+		return this.request('updateGroupParticipants', { jid, participants, action })
+	}
+	setGroupName(jid: string, value: string): Promise<unknown> { return this.request('setGroupName', { jid, value }) }
+	setGroupTopic(jid: string, value: string): Promise<unknown> { return this.request('setGroupTopic', { jid, value }) }
+	sendPresence(state: 'available' | 'unavailable'): Promise<unknown> { return this.request('sendPresence', { state }) }
+	subscribePresence(jid: string): Promise<unknown> { return this.request('subscribePresence', { jid }) }
+	sendChatPresence(jid: string, state: 'composing' | 'paused', media = ''): Promise<unknown> {
+		return this.request('sendChatPresence', { jid, state, media })
+	}
+	markRead(ids: string[], chat: string, sender = '', timestamp = Date.now() / 1000, receiptType = 'read'): Promise<unknown> {
+		return this.request('markRead', { ids, chat, sender, timestamp: Math.floor(timestamp), receiptType })
+	}
+	downloadMessage(message: Record<string, unknown>): Promise<string> {
+		return this.request('downloadMessage', { message })
 	}
 
 	status(): Promise<UniversalEngineStatus> {
