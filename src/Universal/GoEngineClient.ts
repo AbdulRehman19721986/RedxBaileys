@@ -1,0 +1,204 @@
+import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process'
+import { createInterface } from 'node:readline'
+import { EventEmitter } from 'node:events'
+
+export type UniversalEngineOptions = {
+	binaryPath?: string
+	sessionId?: string
+	databasePath: string
+	requestTimeoutMs?: number
+}
+
+export type UniversalEngineStatus = {
+	connected: boolean
+	loggedIn: boolean
+	jid?: string
+	lid?: string
+}
+
+const ENGINE_PROTOCOL_VERSION = 1
+
+type EngineFrame = {
+	protocolVersion?: number
+	type?: 'response' | 'event'
+	id?: string
+	event?: string
+	data?: unknown
+	result?: unknown
+	error?: string
+}
+
+type PendingRequest = {
+	resolve: (value: unknown) => void
+	reject: (error: Error) => void
+	timer: NodeJS.Timeout
+}
+
+/**
+ * Owns a REDX Go-engine sidecar process and speaks its private JSON-lines control protocol.
+ * The existing makeWASocket API remains untouched until full Baileys parity is proven.
+ */
+export class GoEngineClient extends EventEmitter {
+	private child?: ChildProcessWithoutNullStreams
+	private nextId = 0
+	private readonly pending = new Map<string, PendingRequest>()
+	private readonly sessionId: string
+	private readonly timeoutMs: number
+	private started = false
+	private closed = false
+
+	constructor(private readonly options: UniversalEngineOptions) {
+		super()
+		if (!options.databasePath.trim()) {
+			throw new Error('databasePath is required')
+		}
+		this.sessionId = options.sessionId || 'default'
+		this.timeoutMs = options.requestTimeoutMs ?? 30_000
+	}
+
+	async open(): Promise<void> {
+		if (this.closed) throw new Error('REDX Go engine client is closed')
+		if (!this.started) this.startProcess()
+		await this.request('open', { databasePath: this.options.databasePath })
+	}
+
+	connect(): Promise<unknown> {
+		return this.request('connect', {})
+	}
+
+	pairPhone(phone: string): Promise<string> {
+		return this.request('pairPhone', { phone })
+	}
+
+	requestPairingCode(phone: string, customPairingCode?: string): Promise<string> {
+		if (customPairingCode !== undefined) {
+			if (!/^[A-Za-z0-9]{8}$/.test(customPairingCode.trim())) {
+				return Promise.reject(new Error('Pairing code must be exactly 8 letters or numbers'))
+			}
+			return Promise.reject(new Error('REDX custom pairing-code parity is not implemented in the Go engine yet'))
+		}
+		return this.pairPhone(phone)
+	}
+
+	sendText(jid: string, text: string): Promise<string> {
+		return this.request('sendText', { jid, text })
+	}
+
+	status(): Promise<UniversalEngineStatus> {
+		return this.request('status', {})
+	}
+
+	disconnect(): Promise<unknown> {
+		return this.request('disconnect', {})
+	}
+
+	async close(): Promise<void> {
+		if (this.closed) return
+		try {
+			if (this.started && this.child && !this.child.killed) {
+				await this.request('close', {})
+			}
+		} finally {
+			this.closed = true
+			this.child?.stdin.end()
+			this.child?.kill()
+			for (const [id, pending] of this.pending) {
+				clearTimeout(pending.timer)
+				pending.reject(new Error('REDX Go engine client closed'))
+				this.pending.delete(id)
+			}
+		}
+	}
+
+	private startProcess(): void {
+		const command = this.options.binaryPath || process.env.REDX_ENGINE_PATH || 'redx-engine'
+		const child = spawn(command, [], {
+			stdio: ['pipe', 'pipe', 'pipe'],
+			windowsHide: true
+		})
+		this.child = child
+		this.started = true
+
+		const stdout = createInterface({ input: child.stdout })
+		stdout.on('line', line => this.handleLine(line))
+		child.stderr.on('data', chunk => this.emit('stderr', chunk.toString()))
+		child.on('error', error => this.failAll(error))
+		child.on('exit', (code, signal) => {
+			this.started = false
+			const reason = new Error(`REDX Go engine exited (code=${code}, signal=${signal})`)
+			this.failAll(reason)
+			this.emit('exit', { code, signal })
+		})
+	}
+
+	private handleLine(line: string): void {
+		let frame: EngineFrame
+		try {
+			frame = JSON.parse(line) as EngineFrame
+		} catch (error) {
+			this.emit('protocol.error', error)
+			return
+		}
+
+		if (frame.protocolVersion !== ENGINE_PROTOCOL_VERSION) {
+			const error = new Error(`Unsupported REDX engine protocol version: ${frame.protocolVersion ?? 'missing'}`)
+			this.failAll(error)
+			this.emit('protocol.error', error)
+			return
+		}
+
+		if (frame.type === 'event' && frame.event) {
+			this.emit(frame.event, frame.data)
+			this.emit('engine.event', frame)
+			return
+		}
+		if (frame.type !== 'response' || !frame.id) {
+			this.emit('protocol.error', new Error('Unrecognized REDX engine frame'))
+			return
+		}
+
+		const pending = this.pending.get(frame.id)
+		if (!pending) return
+		clearTimeout(pending.timer)
+		this.pending.delete(frame.id)
+		if (frame.error) pending.reject(new Error(frame.error))
+		else pending.resolve(frame.result)
+	}
+
+	private request<T = unknown>(method: string, params: Record<string, unknown>): Promise<T> {
+		if (this.closed) return Promise.reject(new Error('REDX Go engine client is closed'))
+		if (!this.child || !this.started || this.child.killed) {
+			return Promise.reject(new Error('REDX Go engine process is not running; call open() first'))
+		}
+		const id = String(++this.nextId)
+		const payload = JSON.stringify({ protocolVersion: ENGINE_PROTOCOL_VERSION, id, session: this.sessionId, method, params }) + '\n'
+
+		return new Promise<T>((resolve, reject) => {
+			const timer = setTimeout(() => {
+				this.pending.delete(id)
+				reject(new Error(`REDX Go engine request timed out: ${method}`))
+			}, this.timeoutMs)
+			this.pending.set(id, {
+				resolve: value => resolve(value as T),
+				reject,
+				timer
+			})
+			this.child!.stdin.write(payload, error => {
+				if (!error) return
+				const pending = this.pending.get(id)
+				if (!pending) return
+				clearTimeout(pending.timer)
+				this.pending.delete(id)
+				pending.reject(error)
+			})
+		})
+	}
+
+	private failAll(error: Error): void {
+		for (const [id, pending] of this.pending) {
+			clearTimeout(pending.timer)
+			pending.reject(error)
+			this.pending.delete(id)
+		}
+	}
+}

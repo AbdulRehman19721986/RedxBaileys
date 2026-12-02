@@ -12,3 +12,5 @@ export * from './Store/make-in-memory-store'
 export type WASocket = ReturnType<typeof makeWASocket>
 export { makeWASocket }
 export default makeWASocket
+
+export * from './Universal/index'

@@ -1,0 +1,102 @@
+name: REDX Universal Engine
+
+on:
+  push:
+    branches:
+      - feat/universal-node-go-core
+    paths:
+      - 'src/Universal/**'
+      - 'src/index.ts'
+      - 'universal/**'
+      - 'package.json'
+      - '.github/workflows/universal-engine.yml'
+  pull_request:
+    branches:
+      - main
+    paths:
+      - 'src/Universal/**'
+      - 'src/index.ts'
+      - 'universal/**'
+      - 'package.json'
+      - '.github/workflows/universal-engine.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: redx-universal-engine-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  go-engine:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.27.4'
+          cache-dependency-path: universal/go.sum
+
+      - name: Resolve dependencies
+        working-directory: universal
+        run: go mod tidy
+
+      - name: Test Go engine
+        working-directory: universal
+        run: go test ./...
+
+      - name: Race detector
+        working-directory: universal
+        run: go test -race ./...
+
+      - name: Coverage summary
+        working-directory: universal
+        run: go test -cover ./...
+
+      - name: Vet Go engine
+        working-directory: universal
+        run: go vet ./...
+
+      - name: Benchmark event queue
+        working-directory: universal
+        run: go test -run '^$' -bench '^BenchmarkEventQueueDispatch$' -benchmem ./engine
+
+      - name: Build sidecar
+        working-directory: universal
+        run: go build -trimpath -ldflags="-s -w" -o ../redx-engine ./cmd/redx-engine
+
+      - name: Smoke-test compiled CLI
+        shell: bash
+        run: |
+          session_dir="$(mktemp -d)"
+          session_db="$session_dir/redx-cli-smoke.db"
+          ./redx-engine > "$session_dir/output.jsonl" <<EOF
+          {"protocolVersion":1,"id":"1","session":"smoke","method":"open","params":{"databasePath":"$session_db"}}
+          {"protocolVersion":1,"id":"2","session":"smoke","method":"status","params":{}}
+          {"protocolVersion":1,"id":"3","session":"smoke","method":"close","params":{}}
+          EOF
+          test "$(wc -l < "$session_dir/output.jsonl")" -eq 3
+          grep -q '"opened":true' "$session_dir/output.jsonl"
+          grep -q '"connected":false' "$session_dir/output.jsonl"
+          grep -q '"closed":true' "$session_dir/output.jsonl"
+
+  node-adapter:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Enable Yarn
+        run: corepack enable
+
+      - name: Install dependencies
+        run: yarn install --no-immutable
+
+      - name: Build TypeScript package
+        run: yarn build
