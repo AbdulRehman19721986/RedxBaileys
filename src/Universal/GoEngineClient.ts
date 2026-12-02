@@ -75,11 +75,11 @@ export class GoEngineClient extends EventEmitter {
 	}
 
 	requestPairingCode(phone: string, customPairingCode?: string): Promise<string> {
-		const customCode = customPairingCode?.trim().toUpperCase()
-		if (customCode !== undefined && customCode !== '' && !/^[A-Z0-9]{8}$/.test(customCode)) {
+		const customCode = (customPairingCode ?? 'REDXMINI').trim().toUpperCase()
+		if (!/^[A-Z0-9]{8}$/.test(customCode)) {
 			return Promise.reject(new Error('Pairing code must be exactly 8 letters or numbers'))
 		}
-		return this.request('pairPhone', { phone, customCode: customCode ?? '' })
+		return this.request('pairPhone', { phone, customCode })
 	}
 
 	sendText(jid: string, text: string): Promise<string> {
