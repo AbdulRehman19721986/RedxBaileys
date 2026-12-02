@@ -48,6 +48,12 @@ export type GoEngineSocket = {
 function mediaPayload(kind: 'image' | 'video' | 'audio' | 'document', value: NonNullable<GoEngineMessageContent[typeof kind]>) {
   const media = value as Record<string, unknown>
   const data = media.data
+  if (data !== undefined && typeof data !== 'string' && (data as Uint8Array).byteLength > 1024 * 1024) {
+    throw new Error('Media data over 1 MiB must be written to a local file and passed using path; large binary payloads are not sent over JSONL')
+  }
+  if (typeof data === 'string' && Buffer.byteLength(data) > 1024 * 1024) {
+    throw new Error('Base64 media data over 1 MiB must be written to a local file and passed using path')
+  }
   const normalizedData = data === undefined ? undefined
     : typeof data === 'string' ? data
       : Buffer.from(data as Uint8Array).toString('base64')
