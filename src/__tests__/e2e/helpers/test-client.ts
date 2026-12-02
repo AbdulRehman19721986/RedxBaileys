@@ -19,7 +19,7 @@ const DEFAULT_SOCKET_URL = 'wss://127.0.0.1:8080/ws/chat'
 const DEFAULT_ADV_SECRET_KEY = 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA='
 const DEFAULT_TIMEOUT_MS = 30_000
 
-export type Socket = ReturnType<typeof makeWASocket>
+export type Socket = Awaited<ReturnType<typeof makeWASocket>>
 export type WAMessageInfo = proto.IWebMessageInfo
 export type MessagePredicate = (msg: WAMessageInfo) => boolean
 
@@ -83,7 +83,7 @@ const attemptConnect = async (config: ResolvedConfig): Promise<AttemptOutcome> =
 	const { state, saveCreds } = await useMultiFileAuthState(config.authDir)
 	state.creds.advSecretKey = config.advSecretKey
 
-	const sock = makeWASocket({
+	const sock = await makeWASocket({
 		auth: { creds: state.creds, keys: makeCacheableSignalKeyStore(state.keys, config.logger) },
 		waWebSocketUrl: config.socketUrl,
 		pushName: config.pushName,
