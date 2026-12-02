@@ -1,4 +1,7 @@
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process'
+import { existsSync } from 'node:fs'
+import { dirname, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { createInterface } from 'node:readline'
 import { EventEmitter } from 'node:events'
 
@@ -164,10 +167,40 @@ export class GoEngineClient extends EventEmitter {
 	}
 
 	private startProcess(): void {
-		const command = this.options.binaryPath || process.env.REDX_ENGINE_PATH || 'redx-engine'
-		const child = spawn(command, [], {
+		const packageRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../..')
+		const universalDir = resolve(packageRoot, 'universal')
+		const executable = process.platform === 'win32' ? 'redx-engine.exe' : 'redx-engine'
+		const packagedBinary = resolve(universalDir, 'bin', `${process.platform}-${process.arch}`, executable)
+		const configuredBinary = this.options.binaryPath || process.env.REDX_ENGINE_PATH
+
+		// Prefer an explicitly configured or package-bundled native executable.
+		// When the package is installed from source without a prebuilt binary,
+		// compile/run the bundled Go sidecar automatically. This removes the need
+		// to configure REDX_ENGINE_PATH on hosts that provide Go + a C toolchain.
+		let command: string
+		let args: string[]
+		let cwd: string | undefined
+		if (configuredBinary) {
+			command = configuredBinary
+			args = []
+		} else if (existsSync(packagedBinary)) {
+			command = packagedBinary
+			args = []
+		} else if (existsSync(resolve(universalDir, 'go.mod'))) {
+			command = process.env.GO_BINARY || 'go'
+			args = ['run', './cmd/redx-engine']
+			cwd = universalDir
+		} else {
+			throw new Error(
+				'REDX Hybrid sidecar is missing. Install the package with its universal/ Go source and Go 1.26+ plus a C compiler, or provide REDX_ENGINE_PATH.'
+			)
+		}
+
+		const child = spawn(command, args, {
+			cwd,
 			stdio: ['pipe', 'pipe', 'pipe'],
-			windowsHide: true
+			windowsHide: true,
+			env: { ...process.env, GOTOOLCHAIN: process.env.GOTOOLCHAIN || 'auto' }
 		})
 		this.child = child
 		this.started = true
@@ -175,7 +208,14 @@ export class GoEngineClient extends EventEmitter {
 		const stdout = createInterface({ input: child.stdout })
 		stdout.on('line', line => this.handleLine(line))
 		child.stderr.on('data', chunk => this.emit('stderr', chunk.toString()))
-		child.on('error', error => this.failAll(error))
+		child.on('error', error => {
+			const reason = new Error(
+				`Unable to start REDX Hybrid sidecar using "${command}": ${error.message}. ${command === 'go' ? 'Install Go 1.26+ and a C compiler, or set REDX_ENGINE_PATH to a built redx-engine executable.' : ''}`
+			)
+			this.started = false
+			this.failAll(reason)
+			this.emit('engine.error', reason)
+		})
 		child.on('exit', (code, signal) => {
 			this.started = false
 			const reason = new Error(`REDX Go engine exited (code=${code}, signal=${signal})`)
