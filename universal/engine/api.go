@@ -2,7 +2,7 @@ package engine
 
 import (
 	"context"
-	"encoding/base64"
+	"os"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -106,5 +106,10 @@ func (c *Client) DownloadMessage(ctx context.Context, encoded json.RawMessage) (
 	message := &waE2E.Message{}
 	if err = protojson.Unmarshal(encoded, message); err != nil { return "", fmt.Errorf("decode message protobuf: %w", err) }
 	data, err := client.DownloadAny(ctx, message); if err != nil { return "", err }
-	return base64.StdEncoding.EncodeToString(data), nil
+	file, err := os.CreateTemp("", "redx-media-download-*")
+	if err != nil { return "", fmt.Errorf("create media download temp file: %w", err) }
+	path := file.Name()
+	if _, err = file.Write(data); err != nil { _ = file.Close(); _ = os.Remove(path); return "", fmt.Errorf("write downloaded media: %w", err) }
+	if err = file.Close(); err != nil { _ = os.Remove(path); return "", fmt.Errorf("close downloaded media: %w", err) }
+	return path, nil
 }
