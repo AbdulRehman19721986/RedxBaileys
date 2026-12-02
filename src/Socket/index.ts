@@ -32,4 +32,4 @@ const makeWASocket = (config: UserFacingSocketConfig) => {
   return makeCommunitiesSocket(newConfig)
 }
 
-export default makeWASSocket
+export default makeWASocket
