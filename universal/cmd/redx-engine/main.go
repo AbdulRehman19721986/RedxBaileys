@@ -109,13 +109,15 @@ func (s *server) handle(req request) (any, error) {
 		s.sessions[req.Session] = created
 		s.mu.Unlock()
 		return map[string]any{"opened": true}, nil
-	case "connect", "pairPhone", "sendText", "sendMedia", "sendButton", "sendPoll", "sendLocation", "sendContact", "status", "disconnect", "close":
+	case "connect", "keepAlive", "pairPhone", "sendText", "sendMedia", "sendButton", "sendPoll", "sendLocation", "sendContact", "status", "disconnect", "close":
 		if client == nil {
 			return nil, fmt.Errorf("session %q is not open", req.Session)
 		}
 		switch req.Method {
 		case "connect":
 			return map[string]any{"started": true}, client.Connect()
+		case "keepAlive":
+			return map[string]any{"enabled": true}, client.KeepAlive()
 		case "pairPhone":
 			phone, err := decode[string](req.Params, "phone")
 			if err != nil {
