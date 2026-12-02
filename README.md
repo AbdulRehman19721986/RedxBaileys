@@ -298,3 +298,21 @@ await engine.close()
 Build the sidecar with `npm run build:universal`. The Go JSONL engine and Node client now expose text, media, button, poll, location, and contact RPCs, plus status, connection, pairing and incoming-message event envelopes.
 
 **Production safety:** this remains an experimental engine, not a drop-in `makeWASocket` replacement. The standard `makeWASocket` export continues to use the existing TypeScript Baileys implementation. Existing Baileys auth files cannot currently be imported into the Whatsmeow SQLite store; no automatic no-QR migration exists. Full socket API parity, exact Baileys event/protobuf conversion, group/contact/receipt/app-state handling, media download, and live regression tests remain required before a Go switch is safe.
+
+### Experimental Go socket facade (explicit opt-in)
+
+The experimental Go transport is available separately as `makeGoEngineSocket`. It does **not** replace `makeWASocket`, and it does not accept Baileys `auth` state. It currently exposes a small EventEmitter-backed facade and text-only `sendMessage`:
+
+```ts
+import { makeGoEngineSocket } from 'redxbailays-v1'
+
+const sock = await makeGoEngineSocket({
+  databasePath: './redx-go-session.sqlite',
+  binaryPath: './redx-engine',
+  sessionId: 'primary'
+})
+await sock.sendMessage('1234567890@s.whatsapp.net', { text: 'Hello from REDX Go' })
+sock.ev.on('connection.update', update => console.log(update))
+```
+
+The normal `makeWASocket` path remains unchanged and remains the production default. The Go facade is experimental: no automatic Baileys-auth-to-whatsmeow migration, no guaranteed no-QR restore, and no full Baileys event/group/contact/media/download/receipt parity. Do not point it at a Baileys auth directory. Use a separate Go SQLite database and pair the Go engine independently.
