@@ -179,7 +179,7 @@ func (s *server) handle(req request) (any, error) {
 }
 
 func run(input io.Reader, output io.Writer) error {
-	s := &server{sessions: make(map[string]*engine.Client), output: output}
+	return runWithFactory(input, output, nil)\n}\n\nfunc runWithFactory(input io.Reader, output io.Writer, factory func(context.Context,string,engine.EventHandler)(sessionClient,error)) error {\n\ts := &server{sessions: make(map[string]sessionClient), output: output, newClient: factory}
 	scanner := bufio.NewScanner(input)
 	scanner.Buffer(make([]byte, 64*1024), 8*1024*1024)
 	for scanner.Scan() {
@@ -196,7 +196,7 @@ func run(input io.Reader, output io.Writer) error {
 		s.write(response{ProtocolVersion: protocolVersion, Type: "response", ID: req.ID, Session: req.Session, Result: result})
 	}
 	s.mu.Lock()
-	clients := make([]*engine.Client, 0, len(s.sessions))
+	clients := make([]sessionClient, 0, len(s.sessions))
 	for _, client := range s.sessions {
 		clients = append(clients, client)
 	}
