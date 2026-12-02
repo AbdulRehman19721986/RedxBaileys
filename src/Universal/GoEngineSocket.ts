@@ -26,6 +26,18 @@ export type GoEngineSocket = {
   sendMessage(jid: string, content: GoEngineMessageContent): Promise<GoEngineSentMessage>
   connect(): Promise<unknown>
   keepAlive(): Promise<{ enabled: boolean }>
+  groupMetadata(jid: string): Promise<unknown>
+  groupFetchAllParticipating(): Promise<unknown>
+  groupCreate(name: string, participants: string[]): Promise<unknown>
+  groupLeave(jid: string): Promise<unknown>
+  groupParticipantsUpdate(jid: string, participants: string[], action: 'add' | 'remove' | 'promote' | 'demote'): Promise<unknown>
+  groupUpdateSubject(jid: string, subject: string): Promise<unknown>
+  groupUpdateDescription(jid: string, description: string): Promise<unknown>
+  sendPresenceUpdate(state: 'available' | 'unavailable'): Promise<unknown>
+  presenceSubscribe(jid: string): Promise<unknown>
+  sendChatPresence(jid: string, state: 'composing' | 'paused', media?: string): Promise<unknown>
+  readMessages(keys: Array<{ id: string }>, chat: string, sender?: string): Promise<unknown>
+  downloadMessage(message: Record<string, unknown>): Promise<Buffer>
   status(): Promise<UniversalEngineStatus>
   end(): Promise<void>
   logout(): Promise<void>
@@ -129,6 +141,18 @@ export async function makeGoEngineSocket(config: GoEngineSocketConfig): Promise<
     ev, engine, sendMessage,
     connect: () => engine.connect(),
     keepAlive: () => engine.keepAlive(),
+    groupMetadata: jid => engine.getGroupInfo(jid),
+    groupFetchAllParticipating: () => engine.getJoinedGroups(),
+    groupCreate: (name, participants) => engine.createGroup({ name, participants }),
+    groupLeave: jid => engine.leaveGroup(jid),
+    groupParticipantsUpdate: (jid, participants, action) => engine.updateGroupParticipants(jid, participants, action),
+    groupUpdateSubject: (jid, subject) => engine.setGroupName(jid, subject),
+    groupUpdateDescription: (jid, description) => engine.setGroupTopic(jid, description),
+    sendPresenceUpdate: state => engine.sendPresence(state),
+    presenceSubscribe: jid => engine.subscribePresence(jid),
+    sendChatPresence: (jid, state, media = '') => engine.sendChatPresence(jid, state, media),
+    readMessages: (keys, chat, sender = '') => engine.markRead(keys.map(key => key.id), chat, sender),
+    downloadMessage: async message => Buffer.from(await engine.downloadMessage(message), 'base64'),
     status: () => engine.status(),
     end,
     // whatsmeow session logout is intentionally not conflated with process close.
