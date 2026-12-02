@@ -44,7 +44,7 @@ func TestCLIProtocolAllSendMethods(t *testing.T) {
 	if err:=runWithFactory(strings.NewReader(input.String()),&output,factory); err!=nil {t.Fatalf("run CLI: %v",err)}
 	lines:=strings.Split(strings.TrimSpace(output.String()),"\n")
 	if len(lines)!=len(requests){t.Fatalf("responses=%d want=%d: %s",len(lines),len(requests),output.String())}
-	want:=[]string{"","", "text-id","media-id","button-id","poll-id","location-id","contact-id",""}
+	want:=[]string{"","","", "text-id","media-id","button-id","poll-id","location-id","contact-id",""}
 	for i,line:=range lines {
 		var got response
 		if err:=json.Unmarshal([]byte(line),&got); err!=nil {t.Fatalf("response %d invalid JSON: %v",i+1,err)}
