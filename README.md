@@ -285,6 +285,16 @@ engine.on('messages.upsert', update => console.log(update))
 
 await engine.open()
 await engine.connect()
+await engine.sendText('923001234567@s.whatsapp.net', 'Hello from REDX')
+// Rich RPCs are also exposed by the Node adapter:
+await engine.sendMedia('923001234567@s.whatsapp.net', { mimetype: 'image/jpeg', data: '<base64>' })
+await engine.sendButton('923001234567@s.whatsapp.net', { /* Go ButtonOptions fields */ })
+await engine.sendPoll('923001234567@s.whatsapp.net', { /* Go PollOptions fields */ })
+await engine.sendLocation('923001234567@s.whatsapp.net', { /* Go LocationOptions fields */ })
+await engine.sendContact('923001234567@s.whatsapp.net', [{ /* Go Contact fields */ }])
+await engine.close()
 ```
 
-Build the sidecar with `npm run build:universal`. The current experimental Go API supports connection, QR/pair-code events, text messages, status, disconnect, and incoming message event envelopes. It does not yet implement full Baileys parity or Baileys auth-state migration. Do not use it to replace a production bot session until the documented compatibility gates are passed.
+Build the sidecar with `npm run build:universal`. The Go JSONL engine and Node client now expose text, media, button, poll, location, and contact RPCs, plus status, connection, pairing and incoming-message event envelopes.
+
+**Production safety:** this remains an experimental engine, not a drop-in `makeWASocket` replacement. The standard `makeWASocket` export continues to use the existing TypeScript Baileys implementation. Existing Baileys auth files cannot currently be imported into the Whatsmeow SQLite store; no automatic no-QR migration exists. Full socket API parity, exact Baileys event/protobuf conversion, group/contact/receipt/app-state handling, media download, and live regression tests remain required before a Go switch is safe.
