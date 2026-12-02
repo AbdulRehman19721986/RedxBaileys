@@ -74,6 +74,5 @@ func TestCLIProtocolAllSendMethods(t *testing.T) {
 			if !strings.Contains(string(encoded), want[i]) { t.Fatalf("request %s result=%s want %s", got.ID, encoded, want[i]) }
 		}
 	}
-}
 	if fake.pairingCode != "REDXMINI" { t.Fatalf("pairing code forwarded = %q, want REDXMINI", fake.pairingCode) }
 }
