@@ -20,6 +20,13 @@ type Options struct {
 
 // Message types are aliases to the native engine request structures.
 type MediaKind = engine.MediaKind
+
+const (
+	MediaImage = engine.MediaImage
+	MediaVideo = engine.MediaVideo
+	MediaDocument = engine.MediaDocument
+	MediaAudio = engine.MediaAudio
+)
 type MediaOptions = engine.MediaOptions
 type Button = engine.Button
 type ButtonOptions = engine.ButtonOptions
