@@ -12,6 +12,7 @@ import (
 
 type fakeSession struct{}
 func (fakeSession) Connect() error { return nil }
+func (fakeSession) KeepAlive() error { return nil }
 func (fakeSession) PairPhone(context.Context,string)(string,error) { return "PAIRCODE",nil }
 func (fakeSession) SendText(context.Context,string,string)(string,error) { return "text-id",nil }
 func (fakeSession) SendMedia(context.Context,string,engine.MediaOptions)(string,error) { return "media-id",nil }
@@ -27,6 +28,7 @@ func TestCLIProtocolAllSendMethods(t *testing.T) {
 	requests:=[]map[string]any{
 		{"protocolVersion":1,"id":"1","method":"open","session":"s","params":map[string]any{"databasePath":"fake.db"}},
 		{"protocolVersion":1,"id":"2","method":"status","session":"s"},
+		{"protocolVersion":1,"id":"2a","method":"keepAlive","session":"s"},
 		{"protocolVersion":1,"id":"3","method":"sendText","session":"s","params":map[string]any{"jid":"123@s.whatsapp.net","text":"hello"}},
 		{"protocolVersion":1,"id":"4","method":"sendMedia","session":"s","params":map[string]any{"jid":"123@s.whatsapp.net","media":map[string]any{"kind":"image","mimeType":"image/png"},"data":"aGVsbG8="}},
 		{"protocolVersion":1,"id":"5","method":"sendButton","session":"s","params":map[string]any{"jid":"123@s.whatsapp.net","button":map[string]any{"body":"choose","buttons":[]any{map[string]any{"id":"a","text":"A"}}}}},
