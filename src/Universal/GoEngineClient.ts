@@ -75,12 +75,11 @@ export class GoEngineClient extends EventEmitter {
 	}
 
 	requestPairingCode(phone: string, customPairingCode?: string): Promise<string> {
-		if (customPairingCode !== undefined && !/^[A-Za-z0-9]{8}$/.test(customPairingCode.trim())) {
+		const customCode = customPairingCode?.trim().toUpperCase()
+		if (customCode !== undefined && customCode !== '' && !/^[A-Z0-9]{8}$/.test(customCode)) {
 			return Promise.reject(new Error('Pairing code must be exactly 8 letters or numbers'))
 		}
-		// whatsmeow currently negotiates the link code with WhatsApp; preserve the
-		// optional argument in the public API while using the server-issued code.
-		return this.pairPhone(phone)
+		return this.request('pairPhone', { phone, customCode: customCode ?? '' })
 	}
 
 	sendText(jid: string, text: string): Promise<string> {
