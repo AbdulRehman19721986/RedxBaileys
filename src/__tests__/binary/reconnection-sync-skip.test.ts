@@ -14,7 +14,7 @@ describe('Reconnection Sync Skip', () => {
 		// Simulate a session that has already synced before
 		state.creds.accountSyncCounter = 1
 
-		const sock = makeWASocket({
+		const sock = await makeWASocket({
 			...DEFAULT_CONNECTION_CONFIG,
 			auth: state
 		})
@@ -56,7 +56,7 @@ describe('Reconnection Sync Skip', () => {
 		// Fresh pairing — accountSyncCounter is 0 (default)
 		state.creds.accountSyncCounter = 0
 
-		const sock = makeWASocket({
+		const sock = await makeWASocket({
 			...DEFAULT_CONNECTION_CONFIG,
 			auth: state
 		})
