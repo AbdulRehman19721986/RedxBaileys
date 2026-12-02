@@ -41,7 +41,7 @@ type response struct {
 type sessionClient interface {
 	Connect() error
 	KeepAlive() error
-	PairPhone(context.Context, string) (string, error)
+	PairPhoneWithCode(context.Context, string, string) (string, error)
 	SendText(context.Context, string, string) (string, error)
 	SendMedia(context.Context, string, engine.MediaOptions) (string, error)
 	SendButton(context.Context, string, engine.ButtonOptions) (string, error)
@@ -138,8 +138,9 @@ func (s *server) handle(req request) (any, error) {
 			return map[string]any{"enabled": true}, nil
 		case "pairPhone":
 			phone, err := decode[string](req.Params, "phone"); if err != nil { return nil, err }
+			customCode, _ := decode[string](req.Params, "customCode")
 			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second); defer cancel()
-			return client.PairPhone(ctx, phone)
+			return client.PairPhoneWithCode(ctx, phone, customCode)
 		case "sendText":
 			jid, err := decode[string](req.Params, "jid"); if err != nil { return nil, err }
 			message, err := decode[string](req.Params, "text"); if err != nil { return nil, err }
