@@ -9,7 +9,8 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
-	"strings"\n\t"time"
+	"strings"
+	"time"
 	"sync"
 
 	waE2E "go.mau.fi/whatsmeow/proto/waE2E"
@@ -105,9 +106,14 @@ func NewClient(ctx context.Context, databasePath string, onEvent EventHandler) (
 		eventQueue: make(chan Event, eventQueueCapacity),
 		eventDone: make(chan struct{}),
 		workerDone: make(chan struct{}),
-		qrReady: make(chan struct{}),\n\t\treconnectSignal: make(chan struct{}, 1),\n\t\treconnectStop: make(chan struct{}),\n\t\tautoReconnect: true,
+		qrReady: make(chan struct{}),
+	\treconnectSignal: make(chan struct{}, 1),
+	\treconnectStop: make(chan struct{}),
+	\tautoReconnect: true,
 	}
-	go result.runEventWorker()\n\tresult.reconnectWG.Add(1)\n\tgo result.runReconnectWorker()
+	go result.runEventWorker()
+	result.reconnectWG.Add(1)
+	go result.runReconnectWorker()
 	result.handlerID = client.AddEventHandler(result.handleWhatsmeowEvent)
 	return result, nil
 }
@@ -415,7 +421,8 @@ func (c *Client) Close() error {
 		client.RemoveEventHandler(handlerID)
 		client.Disconnect()
 	}
-	c.reconnectWG.Wait()\n\tif c.eventDone != nil {
+	c.reconnectWG.Wait()
+	if c.eventDone != nil {
 		c.eventMu.Lock()
 		c.eventStopping = true
 		c.eventMu.Unlock()
