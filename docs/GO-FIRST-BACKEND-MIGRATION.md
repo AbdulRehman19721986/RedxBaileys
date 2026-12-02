@@ -120,3 +120,23 @@ Runnable sample: `universal/examples/native-go`.
 The local Node-to-Go sidecar protocol is JSON Lines for control messages only and is now explicitly versioned (`protocolVersion: 1`). The compiled CLI is exercised by an integration test and a CI executable smoke test. CI also runs Go's race detector, coverage, vet, the event queue benchmark, and the Node TypeScript package build.
 
 This SDK is an early foundation, not the final Baileys facade: it currently exposes session lifecycle, phone pairing, status and text send. Rich messages, media, complete Baileys event/API parity, custom REDX pairing integration and .vv behavior remain release blockers.
+
+
+## Native Go message methods (December 2026 batch)
+
+The native Go SDK and JSONL sidecar now expose:
+
+- `SendMedia`: image, video, document and audio. Byte payloads use `whatsmeow.Client.Upload`; file paths use `UploadReader` so large files do not need to be read fully into memory before upload.
+- `SendButton`: Baileys-shaped title/body/footer and 1–3 legacy response buttons, encoded as WhatsApp `ButtonsMessage`.
+- `SendPoll`: text poll with 2–12 unique options and selectable-option count.
+- `SendLocation`: static `LocationMessage` or live `LiveLocationMessage`.
+- `SendContact`: one vCard or a contacts array.
+- `KeepAlive`: enables whatsmeow WebSocket ping/pong and its native reconnect recovery.
+
+The Go client also runs a reconnect supervisor that retries a logged-in session after a disconnection with a 3-second delay. Intentional `Disconnect` and `Close` disable that supervisor. Session credentials continue to live in the SQLite whatsmeow store; restarting the process reopens the same database and reuses credentials. This does not migrate Baileys auth folders: a Baileys session still needs a supported migration or a one-time re-pair.
+
+Keepalive reduces idle disconnects; it cannot guarantee a connection through device sleep, network loss, WhatsApp server maintenance, account logout, or revoked linked-device sessions. Automatic recovery is not a promise of zero disconnects.
+
+The CLI JSONL methods are `keepAlive`, `sendMedia`, `sendButton`, `sendPoll`, `sendLocation`, and `sendContact`. For `sendMedia`, provide `params.media` with `kind`, optional `mimeType`, `fileName`, `caption`, or `path`; alternatively pass base64 data in `params.data`. The native SDK request structs are exported from package `sdk`.
+
+The CLI integration test injects a deterministic fake session to verify the complete JSONL request/response lifecycle without sending real WhatsApp messages. A live send test still requires a paired WhatsApp account, a real recipient JID, and media fixtures.
