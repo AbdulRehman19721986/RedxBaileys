@@ -4,9 +4,9 @@ The Go core and JSONL sidecar are implemented as an experimental engine. The Typ
 
 ## Current scope
 
-- Native Go client package backed by a pinned whatsmeow revision.
+- Native Go client package backed by the REDX whatsmeow fork with caller-defined phone-link codes.
 - SQLite-backed multi-device session storage.
-- QR and phone-code pairing events.
+- QR pairing and phone-code pairing with a custom eight-character code (defaults to `REDXMINI` in the Node facade).
 - Text, media, button, poll, location, and contact sending RPCs.
 - Connection status, QR/phone pairing events, and lifecycle events.
 - Node.js JSONL client methods for all six sending operations.
@@ -37,7 +37,7 @@ The process reads one JSON request per stdin line and writes one response or eve
 ```json
 {"id":"1","session":"primary","method":"open","params":{"databasePath":"./sessions/primary.db"}}
 {"id":"2","session":"primary","method":"connect","params":{}}
-{"id":"3","session":"primary","method":"pairPhone","params":{"phone":"923001234567"}}
+{"id":"3","session":"primary","method":"pairPhone","params":{"phone":"923001234567","customCode":"REDXMINI"}}
 {"id":"4","session":"primary","method":"sendText","params":{"jid":"923001234567@s.whatsapp.net","text":"Hello from REDX"}}
 {"id":"5","session":"primary","method":"status","params":{}}
 ```
