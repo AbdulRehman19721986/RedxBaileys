@@ -4,32 +4,33 @@ import type { UserFacingSocketConfig } from '../Types'
 import { makeCommunitiesSocket } from './communities'
 import { makeGoEngineSocket } from '../Universal/GoEngineSocket'
 
-// REDX_ENGINE is deliberately opt-in. Node remains the safe default.
+/**
+ * REDX Hybrid is the default transport. Node Baileys is retained only as an
+ * explicit compatibility fallback via REDX_ENGINE=node.
+ *
+ * Hybrid owns one whatsmeow client and a separate SQLite auth store; the
+ * caller's Baileys auth_info object is intentionally never passed to Go.
+ */
 const makeWASocket = (config: UserFacingSocketConfig) => {
-  const engine = (process.env.REDX_ENGINE || 'node').trim().toLowerCase()
-  if (engine !== 'node' && engine !== 'go') {
-    throw new Error(`Unsupported REDX_ENGINE "${engine}". Use "node" or "go".`)
-  }
+  const engine = (process.env.REDX_ENGINE || 'hybrid').trim().toLowerCase()
 
-  if (engine === 'go') {
-    // Never reuse the Baileys auth folder. whatsmeow owns a separate SQLite store.
-    const databasePath = resolve(
-      process.env.REDX_GO_DATABASE_PATH || './auth_go.sqlite'
-    )
-    const goConfig = {
-      databasePath,
-      binaryPath: process.env.REDX_ENGINE_PATH,
-      sessionId: process.env.REDX_GO_SESSION_ID || 'default',
-      connect: true
+  if (engine === 'node') {
+    const newConfig = {
+      ...DEFAULT_CONNECTION_CONFIG,
+      ...config
     }
-    return makeGoEngineSocket(goConfig)
+    return makeCommunitiesSocket(newConfig)
   }
 
-  const newConfig = {
-    ...DEFAULT_CONNECTION_CONFIG,
-    ...config
-  }
-  return makeCommunitiesSocket(newConfig)
+  // Any unset/non-node selection resolves to the one Hybrid core. Never start
+  // a second Baileys connection alongside whatsmeow.
+  const databasePath = resolve(process.env.REDX_GO_DATABASE_PATH || './auth_go.sqlite')
+  return makeGoEngineSocket({
+    databasePath,
+    binaryPath: process.env.REDX_ENGINE_PATH,
+    sessionId: process.env.REDX_GO_SESSION_ID || 'default',
+    connect: true
+  })
 }
 
 export default makeWASocket
