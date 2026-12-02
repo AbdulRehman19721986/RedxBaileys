@@ -3,7 +3,6 @@ import { readFile, unlink } from 'node:fs/promises'
 import { GoEngineClient, type UniversalEngineOptions, type UniversalEngineStatus } from './GoEngineClient'
 
 export type GoEngineSocketConfig = UniversalEngineOptions & {
-  /** Connect immediately after opening the Go sidecar. Defaults to true. */
   connect?: boolean
 }
 
@@ -21,9 +20,11 @@ export type GoEngineMessageContent = {
 
 export type GoEngineSentMessage = { key: { remoteJid: string; id: string; fromMe: true } }
 
+/** Synchronous Baileys-shaped facade backed by one whatsmeow transport. */
 export type GoEngineSocket = {
   ev: EventEmitter
   engine: GoEngineClient
+  ready: Promise<void>
   sendMessage(jid: string, content: GoEngineMessageContent): Promise<GoEngineSentMessage>
   connect(): Promise<unknown>
   keepAlive(): Promise<{ enabled: boolean }>
@@ -60,23 +61,15 @@ function mediaPayload(kind: 'image' | 'video' | 'audio' | 'document', value: Non
     : typeof data === 'string' ? data
       : Buffer.from(data as Uint8Array).toString('base64')
   return {
-    kind,
-    path: media.path,
-    data: normalizedData,
-    mimeType: media.mimetype,
-    fileName: media.fileName,
-    caption: media.caption,
-    ptt: media.ptt,
-    seconds: media.seconds
+    kind, path: media.path, data: normalizedData, mimeType: media.mimetype,
+    fileName: media.fileName, caption: media.caption, ptt: media.ptt, seconds: media.seconds
   }
 }
 
-/** Explicit Go transport facade. It does not replace the full Baileys socket yet. */
-export async function makeGoEngineSocket(config: GoEngineSocketConfig): Promise<GoEngineSocket> {
+export function makeGoEngineSocket(config: GoEngineSocketConfig): GoEngineSocket {
   const engine = new GoEngineClient(config)
   const ev = new EventEmitter()
 
-  // Forward every engine event, including events added by newer Go releases.
   engine.on('engine.event', frame => {
     if (frame && typeof frame === 'object' && typeof (frame as { event?: unknown }).event === 'string') {
       const event = frame as { event: string; data?: unknown }
@@ -88,15 +81,21 @@ export async function makeGoEngineSocket(config: GoEngineSocketConfig): Promise<
     engine.on(event, data => ev.emit(event, data))
   }
 
-  try {
-    await engine.open()
-    if (config.connect !== false) await engine.connect()
-  } catch (error) {
-    await engine.close().catch(() => undefined)
-    throw error
-  }
+  const ready = (async () => {
+    try {
+      await engine.open()
+      if (config.connect !== false) await engine.connect()
+    } catch (error) {
+      ev.emit('connection.update', { connection: 'close', lastDisconnect: { error } })
+      ev.emit('engine.error', error)
+      await engine.close().catch(() => undefined)
+      throw error
+    }
+  })()
+  void ready.catch(() => undefined)
 
   const sendMessage: GoEngineSocket['sendMessage'] = async (jid, content) => {
+    await ready
     if (!jid?.trim()) throw new Error('jid is required')
     if (!content || typeof content !== 'object') throw new Error('message content is required')
 
@@ -131,10 +130,19 @@ export async function makeGoEngineSocket(config: GoEngineSocketConfig): Promise<
         buttons: content.buttons.buttons.map(b => ({ id: b.buttonId, text: b.buttonText.displayText }))
       })
     } else {
-      throw new Error('Unsupported message type by current Go engine facade')
+      throw new Error('Unsupported message type by current whatsmeow transport')
     }
-
     return { key: { remoteJid: jid, id, fromMe: true } }
+  }
+
+  const downloadMessage: GoEngineSocket['downloadMessage'] = async message => {
+    await ready
+    const path = await engine.downloadMessage(message)
+    try { return await readFile(path) } finally { await unlink(path).catch(() => undefined) }
+  }
+  const downloadMediaMessage: GoEngineSocket['downloadMediaMessage'] = async input => {
+    const wrapped = input as { message?: Record<string, unknown> }
+    return downloadMessage((wrapped.message ?? input) as Record<string, unknown>)
   }
 
   const close = async () => {
@@ -142,41 +150,34 @@ export async function makeGoEngineSocket(config: GoEngineSocketConfig): Promise<
     ev.removeAllListeners()
   }
   const end = async () => {
+    await ready.catch(() => undefined)
     await engine.disconnect().catch(() => undefined)
     await close()
   }
 
   return {
-    ev, engine, sendMessage,
-    connect: () => engine.connect(),
-    keepAlive: () => engine.keepAlive(),
-    groupMetadata: jid => engine.getGroupInfo(jid),
-    groupFetchAllParticipating: () => engine.getJoinedGroups(),
-    groupCreate: (name, participants) => engine.createGroup({ name, participants }),
-    groupLeave: jid => engine.leaveGroup(jid),
-    groupParticipantsUpdate: (jid, participants, action) => engine.updateGroupParticipants(jid, participants, action),
-    groupUpdateSubject: (jid, subject) => engine.setGroupName(jid, subject),
-    groupUpdateDescription: (jid, description) => engine.setGroupTopic(jid, description),
-    sendPresenceUpdate: state => engine.sendPresence(state),
-    presenceSubscribe: jid => engine.subscribePresence(jid),
-    sendChatPresence: (jid, state, media = '') => engine.sendChatPresence(jid, state, media),
-    readMessages: (keys, chat, sender = '') => engine.markRead(keys.map(key => key.id), chat, sender),
-    downloadMessage: async message => {
-      const path = await engine.downloadMessage(message)
-      try { return await readFile(path) } finally { await unlink(path).catch(() => undefined) }
+    ev, engine, ready, sendMessage,
+    connect: async () => { await ready; return engine.connect() },
+    keepAlive: async () => { await ready; return engine.keepAlive() },
+    groupMetadata: async jid => { await ready; return engine.getGroupInfo(jid) },
+    groupFetchAllParticipating: async () => { await ready; return engine.getJoinedGroups() },
+    groupCreate: async (name, participants) => { await ready; return engine.createGroup({ name, participants }) },
+    groupLeave: async jid => { await ready; return engine.leaveGroup(jid) },
+    groupParticipantsUpdate: async (jid, participants, action) => { await ready; return engine.updateGroupParticipants(jid, participants, action) },
+    groupUpdateSubject: async (jid, subject) => { await ready; return engine.setGroupName(jid, subject) },
+    groupUpdateDescription: async (jid, description) => { await ready; return engine.setGroupTopic(jid, description) },
+    sendPresenceUpdate: async state => { await ready; return engine.sendPresence(state) },
+    presenceSubscribe: async jid => { await ready; return engine.subscribePresence(jid) },
+    sendChatPresence: async (jid, state, media = '') => { await ready; return engine.sendChatPresence(jid, state, media) },
+    readMessages: async (keys, chat, sender = '') => { await ready; return engine.markRead(keys.map(key => key.id), chat, sender) },
+    downloadMessage, downloadMediaMessage,
+    requestPairingCode: async (phone, customPairingCode) => {
+      await ready
+      return engine.requestPairingCode(phone, customPairingCode)
     },
-    downloadMediaMessage: async input => {
-      const message = (input as { message?: Record<string, unknown> }).message ?? input
-      return (await (async () => {
-        const path = await engine.downloadMessage(message as Record<string, unknown>)
-        try { return await readFile(path) } finally { await unlink(path).catch(() => undefined) }
-      })())
-    },
-    requestPairingCode: async (phone, customPairingCode) => engine.requestPairingCode(phone, customPairingCode),
-    status: () => engine.status(),
+    status: async () => { await ready; return engine.status() },
     end,
-    // whatsmeow session logout is intentionally not conflated with process close.
-    logout: async () => { throw new Error('Go engine logout is not implemented; close the socket without deleting the persistent session') },
+    logout: async () => { throw new Error('whatsmeow logout is not implemented; close the socket without deleting the persistent session') },
     close
   }
 }
