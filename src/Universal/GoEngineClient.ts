@@ -66,6 +66,10 @@ export class GoEngineClient extends EventEmitter {
 		return this.request('connect', {})
 	}
 
+	keepAlive(): Promise<{ enabled: boolean }> {
+		return this.request('keepAlive', {})
+	}
+
 	pairPhone(phone: string): Promise<string> {
 		return this.request('pairPhone', { phone })
 	}
