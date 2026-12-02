@@ -46,6 +46,26 @@ func (c *Client) SendText(ctx context.Context, jid, text string) (string, error)
 	return c.core.SendText(ctx, jid, text)
 }
 
+func (c *Client) SendMedia(ctx context.Context, jid string, options engine.MediaOptions) (string, error) {
+	return c.core.SendMedia(ctx, jid, options)
+}
+
+func (c *Client) SendButton(ctx context.Context, jid string, options engine.ButtonOptions) (string, error) {
+	return c.core.SendButton(ctx, jid, options)
+}
+
+func (c *Client) SendPoll(ctx context.Context, jid string, options engine.PollOptions) (string, error) {
+	return c.core.SendPoll(ctx, jid, options)
+}
+
+func (c *Client) SendLocation(ctx context.Context, jid string, options engine.LocationOptions) (string, error) {
+	return c.core.SendLocation(ctx, jid, options)
+}
+
+func (c *Client) SendContact(ctx context.Context, jid string, contacts []engine.Contact) (string, error) {
+	return c.core.SendContact(ctx, jid, contacts)
+}
+
 func (c *Client) Status() Status { return c.core.Status() }
 
 func (c *Client) Disconnect() { c.core.Disconnect() }
