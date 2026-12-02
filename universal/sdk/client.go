@@ -3,6 +3,9 @@ package sdk
 
 import (
 	"context"
+	"encoding/json"
+
+	"go.mau.fi/whatsmeow"
 
 	"github.com/AbdulRehman19721986/RedxBaileys/universal/engine"
 )
@@ -83,6 +86,19 @@ func (c *Client) SendLocation(ctx context.Context, jid string, options engine.Lo
 func (c *Client) SendContact(ctx context.Context, jid string, contacts []engine.Contact) (string, error) {
 	return c.core.SendContact(ctx, jid, contacts)
 }
+
+func (c *Client) GetGroupInfo(ctx context.Context, jid string) (any, error) { return c.core.GetGroupInfo(ctx, jid) }
+func (c *Client) GetJoinedGroups(ctx context.Context) (any, error) { return c.core.GetJoinedGroups(ctx) }
+func (c *Client) CreateGroup(ctx context.Context, options engine.GroupCreateOptions) (any, error) { return c.core.CreateGroup(ctx, options) }
+func (c *Client) LeaveGroup(ctx context.Context, jid string) error { return c.core.LeaveGroup(ctx, jid) }
+func (c *Client) UpdateGroupParticipants(ctx context.Context, jid string, participants []string, action whatsmeow.ParticipantChange) (any, error) { return c.core.UpdateGroupParticipants(ctx, jid, participants, action) }
+func (c *Client) SetGroupName(ctx context.Context, jid, name string) error { return c.core.SetGroupName(ctx, jid, name) }
+func (c *Client) SetGroupTopic(ctx context.Context, jid, topic string) error { return c.core.SetGroupTopic(ctx, jid, topic) }
+func (c *Client) SendPresence(ctx context.Context, state string) error { return c.core.SendPresence(ctx, state) }
+func (c *Client) SubscribePresence(ctx context.Context, jid string) error { return c.core.SubscribePresence(ctx, jid) }
+func (c *Client) SendChatPresence(ctx context.Context, jid, state, media string) error { return c.core.SendChatPresence(ctx, jid, state, media) }
+func (c *Client) MarkRead(ctx context.Context, ids []string, chat, sender string, timestamp int64, receiptType string) error { return c.core.MarkRead(ctx, ids, chat, sender, timestamp, receiptType) }
+func (c *Client) DownloadMessage(ctx context.Context, message json.RawMessage) (string, error) { return c.core.DownloadMessage(ctx, message) }
 
 func (c *Client) Status() Status { return c.core.Status() }
 
