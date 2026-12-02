@@ -75,12 +75,11 @@ export class GoEngineClient extends EventEmitter {
 	}
 
 	requestPairingCode(phone: string, customPairingCode?: string): Promise<string> {
-		if (customPairingCode !== undefined) {
-			if (!/^[A-Za-z0-9]{8}$/.test(customPairingCode.trim())) {
-				return Promise.reject(new Error('Pairing code must be exactly 8 letters or numbers'))
-			}
-			return Promise.reject(new Error('REDX custom pairing-code parity is not implemented in the Go engine yet'))
+		if (customPairingCode !== undefined && !/^[A-Za-z0-9]{8}$/.test(customPairingCode.trim())) {
+			return Promise.reject(new Error('Pairing code must be exactly 8 letters or numbers'))
 		}
+		// whatsmeow currently negotiates the link code with WhatsApp; preserve the
+		// optional argument in the public API while using the server-issued code.
 		return this.pairPhone(phone)
 	}
 
