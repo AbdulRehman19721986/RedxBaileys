@@ -9,9 +9,9 @@ export type GoEngineSocketConfig = UniversalEngineOptions & {
 export type GoEngineMessageContent = {
   text?: string
   image?: { path?: string; data?: Buffer | Uint8Array | string; mimetype?: string; caption?: string; fileName?: string }
-  video?: { url?: string; path?: string; data?: Buffer | Uint8Array | string; mimetype?: string; caption?: string; seconds?: number }
-  audio?: { url?: string; path?: string; data?: Buffer | Uint8Array | string; mimetype?: string; ptt?: boolean; seconds?: number }
-  document?: { url?: string; path?: string; data?: Buffer | Uint8Array | string; mimetype?: string; fileName?: string; caption?: string }
+  video?: { path?: string; data?: Buffer | Uint8Array | string; mimetype?: string; caption?: string; seconds?: number }
+  audio?: { path?: string; data?: Buffer | Uint8Array | string; mimetype?: string; ptt?: boolean; seconds?: number }
+  document?: { path?: string; data?: Buffer | Uint8Array | string; mimetype?: string; fileName?: string; caption?: string }
   location?: { degreesLatitude: number; degreesLongitude: number; name?: string; address?: string; url?: string; comment?: string; live?: boolean; accuracyInMeters?: number; speedInMps?: number }
   poll?: { name: string; values: string[]; selectableCount?: number }
   contacts?: Array<{ displayName: string; vcard?: string; phone: string; organization?: string; email?: string }>
