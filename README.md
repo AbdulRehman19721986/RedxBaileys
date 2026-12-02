@@ -316,3 +316,9 @@ sock.ev.on('connection.update', update => console.log(update))
 ```
 
 The normal `makeWASocket` path remains unchanged and remains the production default. The Go facade is experimental: no automatic Baileys-auth-to-whatsmeow migration, no guaranteed no-QR restore, and no full Baileys event/group/contact/media/download/receipt parity. Do not point it at a Baileys auth directory. Use a separate Go SQLite database and pair the Go engine independently.
+
+### Go socket facade: current supported message surface
+
+The opt-in `makeGoEngineSocket()` facade forwards every event emitted by the Go sidecar (including future event names), and exposes `connect()`, `keepAlive()`, `status()`, `end()`, and `close()`. Its `sendMessage(jid, content)` currently maps text, image/video/audio/document (local file path or in-memory bytes), location, poll, contact cards, and legacy response buttons to the Go RPC methods.
+
+Remote media URLs are not fetched by the Go engine; pass a local `path` or `data`. `logout()` deliberately reports unsupported rather than pretending that closing the process logs the WhatsApp device out. Custom pairing-code parity, Baileys-compatible auth-state migration, full Baileys event payload parity, group management, receipts, presence, media download, and the full `makeWASocket` surface remain incomplete. The default Node/Baileys socket is unchanged and remains the production-compatible path.
