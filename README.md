@@ -266,66 +266,48 @@ Available packs: `classic`, `action`, `puzzle`, and `all`. Rich screens require 
 The bundled client revision is updated to `1056491763`, matching the upstream Baileys v7.0.0 release published on 1 December 2026. The Windows desktop web-subplatform now uses `WIN_HYBRID`, and media URLs using the placeholder host `a.whatsapp.net` fall back to the valid default media CDN when a direct path is present.
 
 
-## Universal Engine preview (experimental)
+## REDX Hybrid Engine
 
-The isolated Go engine proof of concept is under `universal/`. It is not yet the default socket implementation.
+The default `makeWASocket()` transport is the single REDX Hybrid core. It exposes a Baileys-shaped Node.js socket facade while Whatsmeow (Go) owns the actual WhatsApp connection. It does **not** start a Node Baileys client in parallel.
 
-The Node process adapter is exported as `GoEngineClient` for integration and parity testing:
+- Default: `REDX_ENGINE=hybrid` (also accepts legacy `REDX_ENGINE=go`).
+- Explicit legacy transport: `REDX_ENGINE=node`.
+- Go session storage: `REDX_GO_DATABASE_PATH` (default `./auth_go.sqlite`).
+- Go session key: `REDX_GO_SESSION_ID` (default `default`).
+- Optional prebuilt executable: `REDX_ENGINE_PATH`.
 
-```ts
-import { GoEngineClient } from 'redxbailays-v1'
+### Sidecar startup
 
-const engine = new GoEngineClient({
-  databasePath: './redx-sessions/account.db',
-  binaryPath: process.env.REDX_ENGINE_PATH
-})
+The package first looks for a configured or bundled native `redx-engine` executable. If none is present, it runs the bundled `universal/` Go source using `go run`; this avoids requiring a manually configured binary path. The host must have Go with automatic toolchain downloads enabled and a working C compiler because the SQLite driver uses CGO. Production deployments should build and bundle a native sidecar for their target OS/architecture to avoid first-start compilation.
 
-engine.on('connection.update', update => console.log(update))
-engine.on('messages.upsert', update => console.log(update))
+Build manually from the repository root:
 
-await engine.open()
-await engine.connect()
-await engine.sendText('923001234567@s.whatsapp.net', 'Hello from REDX')
-// Rich RPCs are also exposed by the Node adapter:
-await engine.sendMedia('923001234567@s.whatsapp.net', { mimetype: 'image/jpeg', data: '<base64>' })
-await engine.sendButton('923001234567@s.whatsapp.net', { /* Go ButtonOptions fields */ })
-await engine.sendPoll('923001234567@s.whatsapp.net', { /* Go PollOptions fields */ })
-await engine.sendLocation('923001234567@s.whatsapp.net', { /* Go LocationOptions fields */ })
-await engine.sendContact('923001234567@s.whatsapp.net', [{ /* Go Contact fields */ }])
-await engine.close()
+```bash
+npm run build:universal
 ```
 
-Build the sidecar with `npm run build:universal`. The Go JSONL engine and Node client now expose text, media, button, poll, location, and contact RPCs, plus status, connection, pairing and incoming-message event envelopes.
+Then set `REDX_ENGINE_PATH` to the resulting `redx-engine` executable if it is not placed in the package's platform-specific `universal/bin/` directory.
 
-**Production safety:** Go compatibility is in progress. Set `REDX_ENGINE=go` to select the Go socket; the default remains `REDX_ENGINE=node` until CI and live WhatsApp validation are complete. CI will verify the compatibility surface. The Go engine uses its own SQLite database (`REDX_GO_DATABASE_PATH`, default `./auth_go.sqlite`) and never opens, overwrites, or deletes the existing Node Baileys `auth_info` folder. The first Go switch requires a one-time QR/device relink because Baileys auth and whatsmeow SQLite formats are different.
+### Pairing and events
 
-### Experimental Go socket facade (explicit opt-in)
-
-The experimental Go transport is available separately as `makeGoEngineSocket`. It does **not** replace `makeWASocket`, and it does not accept Baileys `auth` state. It currently exposes a small EventEmitter-backed facade and text-only `sendMessage`:
+The hybrid facade supports `sock.ev.on('connection.update', ...)`, `messages.upsert`, `message-receipt.update`, `groups.update`, `groups.upsert`, presence/history events, and the custom pairing flow:
 
 ```ts
-import { makeGoEngineSocket } from 'redxbailays-v1'
-
-const sock = await makeGoEngineSocket({
-  databasePath: './redx-go-session.sqlite',
-  binaryPath: './redx-engine',
-  sessionId: 'primary'
+const sock = makeWASocket({} as any)
+sock.ev.on('connection.update', update => {
+  if (update.qr) console.log('QR received')
+  if (update.connection === 'open') console.log('Connected')
 })
-await sock.sendMessage('1234567890@s.whatsapp.net', { text: 'Hello from REDX Go' })
-sock.ev.on('connection.update', update => console.log(update))
+const code = await sock.requestPairingCode('923001234567', 'REDXMINI')
+console.log(code)
 ```
 
-The package entry point selects the backend using `REDX_ENGINE`: `node` (default) keeps the existing Node socket; `go` asynchronously initializes the Go socket and returns a Promise. Set `REDX_GO_DATABASE_PATH=./auth_go.sqlite` to choose the separate SQLite session path. The old Node auth directory is preserved as a backup. The first Go pairing requires a one-time QR/device relink.
+Pairing codes must be exactly eight alphanumeric characters; the default custom code is `REDXMINI`. The first Hybrid connection creates a separate Whatsmeow SQLite session and requires a one-time device link. Existing Baileys `auth_info` files are not imported, overwritten, or deleted.
 
-### Go socket facade: current supported message surface
+### Compatibility boundary
 
-The opt-in `makeGoEngineSocket()` facade forwards every event emitted by the Go sidecar (including future event names), and exposes `connect()`, `keepAlive()`, `status()`, `end()`, and `close()`. Its `sendMessage(jid, content)` currently maps text, image/video/audio/document (local file path or in-memory bytes), location, poll, contact cards, and legacy response buttons to the Go RPC methods.
+This is an active compatibility implementation, **not yet full Baileys API parity**. The facade currently implements text/media/location/poll/contact/button sending, selected group and presence methods, read receipts, pairing, status, and media download. Incoming protobuf payloads and several event types are forwarded in Baileys-shaped envelopes but are not guaranteed to match every Baileys runtime detail.
 
-Remote media URLs are not fetched by the Go engine; pass a local `path` or `data`. `logout()` deliberately reports unsupported rather than pretending that closing the process logs the WhatsApp device out. Go compatibility is in progress; CI will verify the adapter. Node remains the default backend until verification is complete.
+The Go session is persisted by Whatsmeow in SQLite. The facade intentionally does not emit Baileys `creds.update` into an existing `saveCreds` callback, because that callback would write the unrelated legacy Baileys auth folder. Bot code that depends on Node-only socket members or unimplemented Baileys methods must continue using `REDX_ENGINE=node` until those methods are ported and parity is verified.
 
-
-### Additional experimental Go APIs
-
-The Go SDK and local sidecar also expose group metadata/list/create/leave/member changes, group subject/description changes, online/offline and composing/paused presence, presence subscriptions, read/played receipts, and encrypted attachment download. The Node Go socket facade provides corresponding Baileys-style method names for this subset. For large outgoing media, pass a local file `path`; in-memory JSONL media is capped at 1 MiB. Downloaded attachments are returned through a short-lived local temp file, then read and removed by the SDK.
-
-These methods are an initial subset, not full Baileys parity. Incoming event payloads are forwarded but not yet normalized to exact Baileys snapshots. Custom REDX pairing-code handshake parity and broader Baileys APIs remain under development; CI will verify this compatibility adapter. Existing Baileys auth remains untouched; Go uses its own SQLite session and requires a separate one-time re-pair.
+`makeGoEngineSocket()` and `GoEngineClient` are also exported for direct integration. For large outgoing media, pass a local file `path`; in-memory JSONL media payloads are limited to 1 MiB. The Go transport does not fetch remote media URLs on behalf of the caller.
