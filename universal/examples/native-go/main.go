@@ -25,6 +25,7 @@ func main() {
 	// The SQLite session is persistent: after the first successful pairing,
 	// restarting this example reuses the stored device credentials.
 	if err = client.Connect(); err != nil { log.Fatal(err) }
+	if err = client.KeepAlive(); err != nil { log.Fatal(err) }
 	log.Printf("session status: %+v", client.Status())
 
 	// Sending is opt-in so running the example cannot accidentally message
