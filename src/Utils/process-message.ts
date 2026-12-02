@@ -365,8 +365,8 @@ export const processMessage = async (
 			const editKeyAuthor = (key: WAMessageKey) => key.fromMe
 				? meId
 				: (key.participantAlt || key.participant || key.remoteJidAlt || key.remoteJid || '')
-			const originalSenderJid = editKeyAuthor(targetKey)
-			const editorJid = editKeyAuthor(message.key)
+			const originalSenderJid = jidNormalizedUser(editKeyAuthor(targetKey))
+			const editorJid = jidNormalizedUser(editKeyAuthor(message.key))
 			const decodedEdit = decryptMessageEdit(encryptedEdit, {
 				originalSenderJid,
 				originalMsgId: target.id,

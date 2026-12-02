@@ -133,7 +133,10 @@ export const extractNewsletterMetadataFromBinaryNode = (
 		if (!current || depth > 10) return
 		capture(current.tag, current.content)
 		if (current.tag.toLowerCase() === 'text' && parentTag) capture(parentTag, current.content)
-		for (const [key, value] of Object.entries(current.attrs || {})) capture(key, value)
+		for (const [key, value] of Object.entries(current.attrs || {})) {
+			if (current.tag.toLowerCase() === 'picture' && key.toLowerCase() === 'id') capture('picture_id', value)
+			else capture(key, value)
+		}
 		if (Array.isArray(current.content)) {
 			for (const child of current.content) visit(child, depth + 1, current.tag)
 		} else {
