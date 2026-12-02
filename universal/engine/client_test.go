@@ -248,3 +248,11 @@ func TestQRSignalMarksPairingHandshakeReady(t *testing.T) {
 		t.Fatal("QR event did not release pairing readiness")
 	}
 }
+
+func TestKeepAliveEnablesWhatsmeowRecovery(t *testing.T) {
+	client, err := NewClient(context.Background(), filepath.Join(t.TempDir(), "keepalive.db"), nil)
+	if err != nil { t.Fatalf("NewClient() error = %v", err) }
+	defer client.Close()
+	if err = client.KeepAlive(); err != nil { t.Fatalf("KeepAlive() error = %v", err) }
+	if !client.client.EnableAutoReconnect { t.Fatal("KeepAlive did not enable native reconnect") }
+}
