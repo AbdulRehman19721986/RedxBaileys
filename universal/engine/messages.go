@@ -72,11 +72,9 @@ func (c *Client) protocolClient() (*whatsmeow.Client, error) {
 // then sends the resulting protobuf message. Path is optional when Data is set.
 func (c *Client) SendMedia(ctx context.Context, jid string, opts MediaOptions) (string, error) {
 	client, err := c.protocolClient(); if err != nil { return "", err }
-	data := opts.Data
-	if len(data) == 0 && opts.Path != "" {
-		data, err = os.ReadFile(filepath.Clean(opts.Path)); if err != nil { return "", fmt.Errorf("read media: %w", err) }
+	if len(opts.Data) == 0 && strings.TrimSpace(opts.Path) == "" {
+		return "", errors.New("media Data or Path is required")
 	}
-	if len(data) == 0 { return "", errors.New("media Data or Path is required") }
 	var mediaType whatsmeow.MediaType
 	switch opts.Kind {
 	case MediaImage: mediaType = whatsmeow.MediaImage
@@ -85,7 +83,18 @@ func (c *Client) SendMedia(ctx context.Context, jid string, opts MediaOptions) (
 	case MediaAudio: mediaType = whatsmeow.MediaAudio
 	default: return "", fmt.Errorf("unsupported media kind %q", opts.Kind)
 	}
-	upload, err := client.Upload(ctx, data, mediaType); if err != nil { return "", fmt.Errorf("upload media: %w", err) }
+	var upload whatsmeow.UploadResponse
+	if len(opts.Data) > 0 {
+		upload, err = client.Upload(ctx, opts.Data, mediaType)
+	} else {
+		var file *os.File
+		file, err = os.Open(filepath.Clean(opts.Path))
+		if err == nil {
+			upload, err = client.UploadReader(ctx, file, nil, mediaType)
+			_ = file.Close()
+		}
+	}
+	if err != nil { return "", fmt.Errorf("upload media: %w", err) }
 	mime := opts.MIMEType
 	if mime == "" { switch opts.Kind { case MediaImage: mime="image/jpeg"; case MediaVideo: mime="video/mp4"; case MediaAudio: mime="audio/mpeg"; default: mime="application/octet-stream" } }
 	url, directPath := upload.URL, upload.DirectPath
