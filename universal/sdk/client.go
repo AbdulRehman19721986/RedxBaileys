@@ -4,6 +4,7 @@ package sdk
 import (
 	"context"
 	"encoding/json"
+	"os"
 
 	"go.mau.fi/whatsmeow"
 
@@ -98,7 +99,12 @@ func (c *Client) SendPresence(ctx context.Context, state string) error { return 
 func (c *Client) SubscribePresence(ctx context.Context, jid string) error { return c.core.SubscribePresence(ctx, jid) }
 func (c *Client) SendChatPresence(ctx context.Context, jid, state, media string) error { return c.core.SendChatPresence(ctx, jid, state, media) }
 func (c *Client) MarkRead(ctx context.Context, ids []string, chat, sender string, timestamp int64, receiptType string) error { return c.core.MarkRead(ctx, ids, chat, sender, timestamp, receiptType) }
-func (c *Client) DownloadMessage(ctx context.Context, message json.RawMessage) (string, error) { return c.core.DownloadMessage(ctx, message) }
+func (c *Client) DownloadMessage(ctx context.Context, message json.RawMessage) ([]byte, error) {
+	path, err := c.core.DownloadMessage(ctx, message)
+	if err != nil { return nil, err }
+	defer os.Remove(path)
+	return os.ReadFile(path)
+}
 
 func (c *Client) Status() Status { return c.core.Status() }
 
