@@ -59,3 +59,9 @@ Whatsmeow's event model exposes `IsViewOnce`, `IsViewOnceV2`, and `IsViewOnceV2E
 ## Experimental Node.js facade
 
 The package exports `makeGoEngineSocket` as a separate opt-in API. It opens the Go sidecar and optionally connects. The current facade maps only text `sendMessage` to the Go engine and forwards engine events when emitted. It is not a drop-in Baileys socket. Existing Baileys auth state cannot currently be migrated automatically into whatsmeow SQLite; pair a separate Go session and use a separate database path. The default `makeWASocket` implementation remains the original Node.js Baileys implementation.
+
+### Go socket facade: current supported message surface
+
+The opt-in `makeGoEngineSocket()` facade forwards every event emitted by the Go sidecar (including future event names), and exposes `connect()`, `keepAlive()`, `status()`, `end()`, and `close()`. Its `sendMessage(jid, content)` currently maps text, image/video/audio/document (local file path or in-memory bytes), location, poll, contact cards, and legacy response buttons to the Go RPC methods.
+
+Remote media URLs are not fetched by the Go engine; pass a local `path` or `data`. `logout()` deliberately reports unsupported rather than pretending that closing the process logs the WhatsApp device out. Custom pairing-code parity, Baileys-compatible auth-state migration, full Baileys event payload parity, group management, receipts, presence, media download, and the full `makeWASocket` surface remain incomplete. The default Node/Baileys socket is unchanged and remains the production-compatible path.
