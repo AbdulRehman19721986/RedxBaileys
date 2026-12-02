@@ -154,7 +154,7 @@ RedxBaileys implements the useful WhatsApp multi-device APIs from the reference 
 
 ### Pairing, identity and LID/JID helpers
 
-- Pairing code: `sock.requestPairingCode(phoneNumber)`
+- Pairing code: `sock.requestPairingCode(phoneNumber)`; custom REDX code: `sock.requestPairingCode(phoneNumber, 'REDXMINI')`
 - Check numbers: `sock.onWhatsApp(phoneNumber)`
 - Resolve PN to LID: `await sock.getLIDForPN('923000000000@s.whatsapp.net')`
 - Resolve LID to PN: `await sock.getPNForLID('123456789@lid')`
