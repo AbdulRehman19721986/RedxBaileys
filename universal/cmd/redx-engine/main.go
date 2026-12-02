@@ -109,7 +109,7 @@ func (s *server) handle(req request) (any, error) {
 		s.sessions[req.Session] = created
 		s.mu.Unlock()
 		return map[string]any{"opened": true}, nil
-	case "connect", "pairPhone", "sendText", "status", "disconnect", "close":
+	case "connect", "pairPhone", "sendText", "sendMedia", "sendButton", "sendPoll", "sendLocation", "sendContact", "status", "disconnect", "close":
 		if client == nil {
 			return nil, fmt.Errorf("session %q is not open", req.Session)
 		}
@@ -136,6 +136,33 @@ func (s *server) handle(req request) (any, error) {
 			ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 			defer cancel()
 			return client.SendText(ctx, jid, message)
+		case "sendMedia":
+			jid, err := decode[string](req.Params, "jid"); if err != nil { return nil, err }
+			var options engine.MediaOptions
+			if err = json.Unmarshal(req.Params["media"], &options); err != nil { return nil, fmt.Errorf("decode media: %w", err) }
+			if len(options.Data)==0 { var encoded string; if raw,ok:=req.Params["data"]; ok { if err=json.Unmarshal(raw,&encoded); err!=nil{return nil,err}; options.Data=[]byte(encoded) } }
+			ctx,cancel:=context.WithTimeout(context.Background(),5*time.Minute); defer cancel()
+			return client.SendMedia(ctx,jid,options)
+		case "sendButton":
+			jid,err:=decode[string](req.Params,"jid"); if err!=nil{return nil,err}
+			var options engine.ButtonOptions; if err=json.Unmarshal(req.Params["button"],&options); err!=nil{return nil,err}
+			ctx,cancel:=context.WithTimeout(context.Background(),60*time.Second); defer cancel()
+			return client.SendButton(ctx,jid,options)
+		case "sendPoll":
+			jid,err:=decode[string](req.Params,"jid"); if err!=nil{return nil,err}
+			var options engine.PollOptions; if err=json.Unmarshal(req.Params["poll"],&options); err!=nil{return nil,err}
+			ctx,cancel:=context.WithTimeout(context.Background(),60*time.Second); defer cancel()
+			return client.SendPoll(ctx,jid,options)
+		case "sendLocation":
+			jid,err:=decode[string](req.Params,"jid"); if err!=nil{return nil,err}
+			var options engine.LocationOptions; if err=json.Unmarshal(req.Params["location"],&options); err!=nil{return nil,err}
+			ctx,cancel:=context.WithTimeout(context.Background(),60*time.Second); defer cancel()
+			return client.SendLocation(ctx,jid,options)
+		case "sendContact":
+			jid,err:=decode[string](req.Params,"jid"); if err!=nil{return nil,err}
+			var contacts []engine.Contact; if err=json.Unmarshal(req.Params["contacts"],&contacts); err!=nil{return nil,err}
+			ctx,cancel:=context.WithTimeout(context.Background(),60*time.Second); defer cancel()
+			return client.SendContact(ctx,jid,contacts)
 		case "status":
 			return client.Status(), nil
 		case "disconnect":
