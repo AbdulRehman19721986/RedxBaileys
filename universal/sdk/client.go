@@ -65,6 +65,12 @@ func (c *Client) PairPhone(ctx context.Context, phone string) (string, error) {
 	return c.core.PairPhone(ctx, phone)
 }
 
+// PairPhoneWithCode requests a caller-selected eight-character WhatsApp link code.
+// Pass an empty code to let WhatsApp/whatsmeow generate a random code.
+func (c *Client) PairPhoneWithCode(ctx context.Context, phone, customCode string) (string, error) {
+	return c.core.PairPhoneWithCode(ctx, phone, customCode)
+}
+
 func (c *Client) SendText(ctx context.Context, jid, text string) (string, error) {
 	return c.core.SendText(ctx, jid, text)
 }
