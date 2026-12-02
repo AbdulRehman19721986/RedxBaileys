@@ -37,6 +37,7 @@ type ButtonOptions = engine.ButtonOptions
 type PollOptions = engine.PollOptions
 type LocationOptions = engine.LocationOptions
 type Contact = engine.Contact
+type GroupCreateOptions = engine.GroupCreateOptions
 
 // Status describes the current session connection and login state.
 type Status = engine.Status
