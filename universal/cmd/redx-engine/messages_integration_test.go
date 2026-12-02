@@ -10,10 +10,10 @@ import (
 	"go.mau.fi/whatsmeow"
 )
 
-type fakeSession struct{}
+type fakeSession struct { pairingCode string }
 func (fakeSession) Connect() error { return nil }
 func (fakeSession) KeepAlive() error { return nil }
-func (fakeSession) PairPhoneWithCode(context.Context, string, string) (string, error) { return "PAIRCODE", nil }
+func (f *fakeSession) PairPhoneWithCode(_ context.Context, _ string, code string) (string, error) { f.pairingCode = code; return "PAIRCODE", nil }
 func (fakeSession) SendText(context.Context, string, string) (string, error) { return "text-id", nil }
 func (fakeSession) SendMedia(context.Context, string, engine.MediaOptions) (string, error) { return "media-id", nil }
 func (fakeSession) SendButton(context.Context, string, engine.ButtonOptions) (string, error) { return "button-id", nil }
@@ -39,6 +39,7 @@ func (fakeSession) Close() error { return nil }
 func TestCLIProtocolAllSendMethods(t *testing.T) {
 	requests := []map[string]any{
 		{"protocolVersion": 1, "id": "1", "method": "open", "session": "s", "params": map[string]any{"databasePath": "fake.db"}},
+		{"protocolVersion": 1, "id": "1a", "method": "pairPhone", "session": "s", "params": map[string]any{"phone": "+923001234567", "customCode": "REDXMINI"}},
 		{"protocolVersion": 1, "id": "2", "method": "status", "session": "s"},
 		{"protocolVersion": 1, "id": "2a", "method": "keepAlive", "session": "s"},
 		{"protocolVersion": 1, "id": "3", "method": "sendText", "session": "s", "params": map[string]any{"jid": "123@s.whatsapp.net", "text": "hello"}},
@@ -57,11 +58,12 @@ func TestCLIProtocolAllSendMethods(t *testing.T) {
 		input.WriteByte('\n')
 	}
 	var output strings.Builder
-	factory := func(context.Context, string, engine.EventHandler) (sessionClient, error) { return fakeSession{}, nil }
+	fake := &fakeSession{}
+	factory := func(context.Context, string, engine.EventHandler) (sessionClient, error) { return fake, nil }
 	if err := runWithFactory(strings.NewReader(input.String()), &output, factory); err != nil { t.Fatalf("run CLI: %v", err) }
 	lines := strings.Split(strings.TrimSpace(output.String()), "\n")
 	if len(lines) != len(requests) { t.Fatalf("responses=%d want=%d: %s", len(lines), len(requests), output.String()) }
-	want := []string{"", "", "", "text-id", "media-id", "button-id", "poll-id", "location-id", "contact-id", ""}
+	want := []string{"", "PAIRCODE", "", "", "text-id", "media-id", "button-id", "poll-id", "location-id", "contact-id", ""}
 	for i, line := range lines {
 		var got response
 		if err := json.Unmarshal([]byte(line), &got); err != nil { t.Fatalf("response %d invalid JSON: %v", i+1, err) }
@@ -72,4 +74,5 @@ func TestCLIProtocolAllSendMethods(t *testing.T) {
 			if !strings.Contains(string(encoded), want[i]) { t.Fatalf("request %s result=%s want %s", got.ID, encoded, want[i]) }
 		}
 	}
-}
+}	if fake.pairingCode != "REDXMINI" { t.Fatalf("pairing code forwarded = %q, want REDXMINI", fake.pairingCode) }
+
