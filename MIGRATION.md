@@ -46,7 +46,7 @@ These come from upstream, not from REDX, and apply to every Baileys 7.2 user.
 
 - `makeWASocket` is now typed as returning the Node socket. `REDX_ENGINE=go` still selects the experimental Go engine at runtime, exactly as before; only the TypeScript type changed. This removed the union-type errors that broke two test suites on main.
 - `requestPairingCode` waits for the Noise handshake of the current connection before sending the code, instead of racing it. Custom codes must be 8 characters, `A-Z` and `0-9` (lowercase is uppercased). Default is still `REDXMINI`.
-- Ghost mode no longer `require()`s `../../../plugins/ghostmode` from inside the library. Set `globalThis.__redxGhostActiveFlag = true` to downgrade delivery/read receipts. RedX Mini Bot's ghost-mode plugin should set this flag.
+- Ghost mode no longer tries to `require()` `../../../plugins/ghostmode` from inside the library. In the ESM build that `require` could never succeed, so only the global flag ever worked; behaviour is unchanged. Set `globalThis.__redxGhostActiveFlag = true` to downgrade delivery/read receipts at the library level. RedX Mini Bot implements ghost mode in its own plugin and does not set the flag.
 - RedX's own `CB:status` handler was removed because upstream now handles status stanzas. `readStatus`, `reactToStatus` and `sendStatus` are unchanged.
 - `newsletterMetadata` returns upstream's raw fields (`state`, `thread_metadata`, `viewer_metadata`) merged with RedX's flat fields (`name`, `invite`, `subscribers`, ...). Both old and new XWA data paths are accepted.
 - Edit events (`messages.update` from `messageEdit`) carry `editActorJid`, `editActorFromMe`, `editActorPushName` in the key.
