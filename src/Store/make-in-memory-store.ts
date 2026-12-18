@@ -95,7 +95,7 @@ export class MemoryMessageBucket {
 		this.records.delete(id)
 		this.records.set(id, message)
 		while (this.records.size > this.maxMessages) {
-			const oldestId = this.records.keys().next().value as string | undefined
+			const oldestId = this.records.keys().next().value
 			if (!oldestId) break
 			this.records.delete(oldestId)
 		}
@@ -296,7 +296,7 @@ export const makeInMemoryStore = (options: InMemoryStoreOptions = {}) => {
 			clearContacts()
 			if (Array.isArray(parsed.contacts)) upsertContacts(parsed.contacts)
 			else if (parsed.contacts && typeof parsed.contacts === 'object') {
-				upsertContacts(Object.values(parsed.contacts) as Contact[])
+				upsertContacts(Object.values(parsed.contacts))
 			}
 
 			messages.loadFromObject(parsed.messages)

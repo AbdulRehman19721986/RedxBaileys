@@ -3,8 +3,7 @@
  * The host application sets this flag on Node's global object.
  */
 declare global {
-  // eslint-disable-next-line no-var
-  var __redxGhostActiveFlag: boolean | undefined
+	var __redxGhostActiveFlag: boolean | undefined
 }
 
 export {}

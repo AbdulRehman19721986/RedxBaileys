@@ -1,6 +1,8 @@
+import { Boom } from '@hapi/boom'
 import type { NewsletterCreateResponse, SocketConfig, WAMediaUpload } from '../Types'
 import type { NewsletterMetadata, NewsletterUpdate } from '../Types'
 import { QueryIds, XWAPaths } from '../Types'
+import { generateMessageIDV2 } from '../Utils/generics'
 import { generateProfilePicture } from '../Utils/messages-media'
 import { getBinaryNodeChild } from '../WABinary'
 import { makeGroupsSocket } from './groups'
@@ -34,22 +36,30 @@ const extractNewsletterInviteCode = (value: string): string => {
 	return trimmed
 }
 
-const parseNewsletterCreateResponse = (response: NewsletterCreateResponse): NewsletterMetadata => {
+const parseNewsletterCreateResponse = (response: NewsletterCreateResponse | null): NewsletterMetadata => {
+	if (!response?.id) {
+		throw new Boom('Failed to create newsletter, the response has no id', { statusCode: 400, data: response })
+	}
+
+	// A channel created without a picture comes back with `picture: null`
+	// (WAWebMexCreateNewsletterJobMutation selects it as a nullable XWA2Picture).
 	const { id, thread_metadata: thread, viewer_metadata: viewer } = response
 	return {
 		id: id,
 		owner: undefined,
-		name: thread.name.text,
-		creation_time: parseInt(thread.creation_time, 10),
-		description: thread.description.text,
-		invite: thread.invite,
-		subscribers: parseInt(thread.subscribers_count, 10),
-		verification: thread.verification,
-		picture: {
-			id: thread.picture.id,
-			directPath: thread.picture.direct_path
-		},
-		mute_state: viewer.mute
+		name: thread?.name?.text ?? '',
+		creation_time: thread?.creation_time ? parseInt(thread.creation_time, 10) : undefined,
+		description: thread?.description?.text,
+		invite: thread?.invite,
+		subscribers: thread?.subscribers_count ? parseInt(thread.subscribers_count, 10) : undefined,
+		verification: thread?.verification,
+		picture: thread?.picture
+			? {
+					id: thread.picture.id,
+					directPath: thread.picture.direct_path
+				}
+			: undefined,
+		mute_state: viewer?.mute
 	}
 }
 
@@ -60,10 +70,11 @@ const parseNewsletterMetadata = (result: unknown): NewsletterMetadata | null => 
 
 	// Already-flat shape: { id, name, invite, ... }
 	if ('id' in result && typeof result.id === 'string') {
-		// If it also has thread_metadata, parse it properly rather than returning raw.
+		// Raw XWA2Newsletter shape: keep every raw field (state, thread_metadata, viewer_metadata)
+		// and add the flat REDX fields (name, invite, subscribers, ...) the bot reads.
 		const r = result as Record<string, unknown>
 		if (r.thread_metadata && typeof r.thread_metadata === 'object') {
-			return parseNewsletterCreateResponse(result as NewsletterCreateResponse)
+			return { ...(result as NewsletterMetadata), ...parseNewsletterCreateResponse(result as NewsletterCreateResponse) }
 		}
 
 		return result as NewsletterMetadata
@@ -149,7 +160,7 @@ export const makeNewsletterSocket = (config: SocketConfig) => {
 					description: description ?? null
 				}
 			}
-			const rawResponse = await executeWMexQuery<NewsletterCreateResponse>(
+			const rawResponse = await executeWMexQuery<NewsletterCreateResponse | null>(
 				variables,
 				QueryIds.CREATE,
 				XWAPaths.xwa2_newsletter_create
@@ -225,37 +236,49 @@ export const makeNewsletterSocket = (config: SocketConfig) => {
 		newsletterVotePoll: async (jid: string, serverId: string, optionHashes: Uint8Array[]) => {
 			if (!jid?.endsWith('@newsletter')) throw new Error('A valid newsletter JID is required.')
 			if (!/^\d+$/.test(String(serverId))) throw new Error('A valid channel post server ID is required.')
-			if (!Array.isArray(optionHashes) || !optionHashes.length) throw new Error('At least one poll option hash is required.')
+			if (!Array.isArray(optionHashes) || !optionHashes.length)
+				throw new Error('At least one poll option hash is required.')
 			for (const hash of optionHashes) {
-				if (!(hash instanceof Uint8Array) || hash.byteLength !== 32) throw new Error('Each poll option must be a 32-byte SHA-256 hash.')
+				if (!(hash instanceof Uint8Array) || hash.byteLength !== 32)
+					throw new Error('Each poll option must be a 32-byte SHA-256 hash.')
 			}
 
 			const messageTag = generateMessageTag()
-			const ack = await query({
-				tag: 'message',
-				attrs: { to: jid, type: 'poll', server_id: String(serverId), id: messageTag },
-				content: [
-					{ tag: 'meta', attrs: { polltype: 'vote' } },
-					{ tag: 'votes', attrs: {}, content: optionHashes.map(hash => ({ tag: 'vote', attrs: {}, content: Buffer.from(hash) })) }
-				]
-			}, 15000)
+			const ack = await query(
+				{
+					tag: 'message',
+					attrs: { to: jid, type: 'poll', server_id: String(serverId), id: messageTag },
+					content: [
+						{ tag: 'meta', attrs: { polltype: 'vote' } },
+						{
+							tag: 'votes',
+							attrs: {},
+							content: optionHashes.map(hash => ({ tag: 'vote', attrs: {}, content: Buffer.from(hash) }))
+						}
+					]
+				},
+				15000
+			)
 
 			if (ack?.attrs?.error) throw new Error('WhatsApp rejected channel poll vote: ' + String(ack.attrs.error))
 			if (ack?.tag !== 'ack' || ack.attrs?.id !== messageTag || ack.attrs?.class !== 'message') {
 				throw new Error('Unexpected WhatsApp acknowledgement; channel poll vote is unconfirmed.')
 			}
+
 			return { ok: true, serverId: String(serverId), optionCount: optionHashes.length }
 		},
 
 		newsletterReactMessage: async (jid: string, serverId: string, reaction?: string) => {
-			await query({
+			// WASmaxMessagePublishNewsletterRPC expects a message stanza ID (WAWebMsgKey.newId), not an IQ tag,
+			// and reports rejections on the <ack error="..."> attribute rather than an <error> child node.
+			const result = await query({
 				tag: 'message',
 				attrs: {
 					to: jid,
 					...(reaction ? {} : { edit: '7' }),
 					type: 'reaction',
 					server_id: serverId,
-					id: generateMessageTag()
+					id: generateMessageIDV2(sock.authState?.creds?.me?.id)
 				},
 				content: [
 					{
@@ -264,6 +287,12 @@ export const makeNewsletterSocket = (config: SocketConfig) => {
 					}
 				]
 			})
+			if (result?.attrs?.error) {
+				throw new Boom('Server rejected the newsletter reaction', {
+					statusCode: Number(result.attrs.error) || 502,
+					data: result
+				})
+			}
 		},
 
 		newsletterFetchMessages: async (jid: string, count: number, since: number, after: number) => {

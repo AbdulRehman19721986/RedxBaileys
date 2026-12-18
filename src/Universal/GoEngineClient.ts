@@ -1,6 +1,6 @@
-import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process'
-import { createInterface } from 'node:readline'
+import { type ChildProcessWithoutNullStreams, spawn } from 'node:child_process'
 import { EventEmitter } from 'node:events'
+import { createInterface } from 'node:readline'
 
 export type UniversalEngineOptions = {
 	binaryPath?: string
@@ -52,6 +52,7 @@ export class GoEngineClient extends EventEmitter {
 		if (!options.databasePath.trim()) {
 			throw new Error('databasePath is required')
 		}
+
 		this.sessionId = options.sessionId || 'default'
 		this.timeoutMs = options.requestTimeoutMs ?? 30_000
 	}
@@ -79,6 +80,7 @@ export class GoEngineClient extends EventEmitter {
 		if (!/^[A-Z0-9]{8}$/.test(customCode)) {
 			return Promise.reject(new Error('Pairing code must be exactly 8 letters or numbers'))
 		}
+
 		return this.request('pairPhone', { phone, customCode })
 	}
 
@@ -112,25 +114,51 @@ export class GoEngineClient extends EventEmitter {
 		if (!Array.isArray(contacts) || contacts.length === 0) {
 			return Promise.reject(new Error('at least one contact is required'))
 		}
+
 		return this.request('sendContact', { jid, contacts })
 	}
 
-
-	getGroupInfo(jid: string): Promise<unknown> { return this.request('getGroupInfo', { jid }) }
-	getJoinedGroups(): Promise<unknown> { return this.request('getJoinedGroups', {}) }
-	createGroup(group: Record<string, unknown>): Promise<unknown> { return this.request('createGroup', { group }) }
-	leaveGroup(jid: string): Promise<unknown> { return this.request('leaveGroup', { jid }) }
-	updateGroupParticipants(jid: string, participants: string[], action: 'add' | 'remove' | 'promote' | 'demote'): Promise<unknown> {
+	getGroupInfo(jid: string): Promise<unknown> {
+		return this.request('getGroupInfo', { jid })
+	}
+	getJoinedGroups(): Promise<unknown> {
+		return this.request('getJoinedGroups', {})
+	}
+	createGroup(group: Record<string, unknown>): Promise<unknown> {
+		return this.request('createGroup', { group })
+	}
+	leaveGroup(jid: string): Promise<unknown> {
+		return this.request('leaveGroup', { jid })
+	}
+	updateGroupParticipants(
+		jid: string,
+		participants: string[],
+		action: 'add' | 'remove' | 'promote' | 'demote'
+	): Promise<unknown> {
 		return this.request('updateGroupParticipants', { jid, participants, action })
 	}
-	setGroupName(jid: string, value: string): Promise<unknown> { return this.request('setGroupName', { jid, value }) }
-	setGroupTopic(jid: string, value: string): Promise<unknown> { return this.request('setGroupTopic', { jid, value }) }
-	sendPresence(state: 'available' | 'unavailable'): Promise<unknown> { return this.request('sendPresence', { state }) }
-	subscribePresence(jid: string): Promise<unknown> { return this.request('subscribePresence', { jid }) }
+	setGroupName(jid: string, value: string): Promise<unknown> {
+		return this.request('setGroupName', { jid, value })
+	}
+	setGroupTopic(jid: string, value: string): Promise<unknown> {
+		return this.request('setGroupTopic', { jid, value })
+	}
+	sendPresence(state: 'available' | 'unavailable'): Promise<unknown> {
+		return this.request('sendPresence', { state })
+	}
+	subscribePresence(jid: string): Promise<unknown> {
+		return this.request('subscribePresence', { jid })
+	}
 	sendChatPresence(jid: string, state: 'composing' | 'paused', media = ''): Promise<unknown> {
 		return this.request('sendChatPresence', { jid, state, media })
 	}
-	markRead(ids: string[], chat: string, sender = '', timestamp = Date.now() / 1000, receiptType = 'read'): Promise<unknown> {
+	markRead(
+		ids: string[],
+		chat: string,
+		sender = '',
+		timestamp = Date.now() / 1000,
+		receiptType = 'read'
+	): Promise<unknown> {
 		return this.request('markRead', { ids, chat, sender, timestamp: Math.floor(timestamp), receiptType })
 	}
 	downloadMessage(message: Record<string, unknown>): Promise<string> {
@@ -205,6 +233,7 @@ export class GoEngineClient extends EventEmitter {
 			this.emit('engine.event', frame)
 			return
 		}
+
 		if (frame.type !== 'response' || !frame.id) {
 			this.emit('protocol.error', new Error('Unrecognized REDX engine frame'))
 			return
@@ -223,8 +252,10 @@ export class GoEngineClient extends EventEmitter {
 		if (!this.child || !this.started || this.child.killed) {
 			return Promise.reject(new Error('REDX Go engine process is not running; call open() first'))
 		}
+
 		const id = String(++this.nextId)
-		const payload = JSON.stringify({ protocolVersion: ENGINE_PROTOCOL_VERSION, id, session: this.sessionId, method, params }) + '\n'
+		const payload =
+			JSON.stringify({ protocolVersion: ENGINE_PROTOCOL_VERSION, id, session: this.sessionId, method, params }) + '\n'
 
 		return new Promise<T>((resolve, reject) => {
 			const timer = setTimeout(() => {
