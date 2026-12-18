@@ -10,7 +10,7 @@ import makeWASocket, {
 	DisconnectReason,
 	jidNormalizedUser,
 	makeCacheableSignalKeyStore,
-	type proto,
+	proto,
 	useMultiFileAuthState
 } from '../../../index'
 import { postQrToMockPhone } from './mock-phone'
@@ -18,6 +18,11 @@ import { postQrToMockPhone } from './mock-phone'
 const DEFAULT_SOCKET_URL = 'wss://127.0.0.1:8080/ws/chat'
 const DEFAULT_ADV_SECRET_KEY = 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA='
 const DEFAULT_TIMEOUT_MS = 30_000
+/**
+ * Public root key of the Bartender mock server's Noise certificate chain.
+ * Bartender derives its root from SHA-256("mock_root_key") (barback-core fixtures/keys.rs).
+ */
+const DEFAULT_NOISE_ROOT_PUBLIC_KEY = '705e3c5b8de052e7b646ffd569fe6f7984d3f24b45ed4b3a21ff715d303ecf73'
 
 export type Socket = Awaited<ReturnType<typeof makeWASocket>>
 export type WAMessageInfo = proto.IWebMessageInfo
@@ -67,6 +72,15 @@ const getDisconnectReason = (lastDisconnect: { error?: unknown } | undefined): D
 	return undefined
 }
 
+const describeDisconnect = (lastDisconnect: BaileysEventMap['connection.update']['lastDisconnect']): string => {
+	const reason = getDisconnectReason(lastDisconnect)
+	if (reason !== undefined) {
+		return DisconnectReason[reason] ?? String(reason)
+	}
+
+	return lastDisconnect?.error?.message ?? 'unknown'
+}
+
 type AttemptResult =
 	| { kind: 'open'; meJid: string; meLid: string | undefined }
 	| { kind: 'reconnect'; reason: string }
@@ -77,6 +91,96 @@ interface AttemptOutcome {
 	sock: Socket
 	saveCreds: () => Promise<void>
 	result: AttemptResult
+	initialSyncWait: InitialSyncWait
+}
+
+interface InitialSyncWait {
+	/** resolves once every history chunk of the login sync has been decrypted and processed */
+	promise: Promise<void>
+	cleanup: () => void
+}
+
+/**
+ * The history chunks bartender sends at login, each on a fresh primary pkmsg session.
+ * This list is the login sequence the mock implements, so it lives in exactly one place.
+ */
+export const LOGIN_SYNC_TYPES = [
+	proto.HistorySync.HistorySyncType.INITIAL_BOOTSTRAP,
+	proto.HistorySync.HistorySyncType.RECENT,
+	proto.HistorySync.HistorySyncType.PUSH_NAME,
+	proto.HistorySync.HistorySyncType.NON_BLOCKING_DATA
+] as const satisfies readonly proto.HistorySync.HistorySyncType[]
+
+type LoginSyncType = (typeof LOGIN_SYNC_TYPES)[number]
+
+const isLoginSyncType = (syncType: proto.HistorySync.HistorySyncType): syncType is LoginSyncType =>
+	(LOGIN_SYNC_TYPES as readonly proto.HistorySync.HistorySyncType[]).includes(syncType)
+
+/**
+ * Waits for the login sync by events only, with no timer of its own. `messaging-history.set`
+ * fires after a chunk is decrypted, and the mock phone replaces the primary Signal session
+ * with each chunk, so the wait ends when no login type is pending. Any close rejects at once.
+ * The harness socket uses the default `autoConnect`, so a close destroys it and no further
+ * chunk can arrive on this emitter. The pairing restart (515) lands before `open`, and the
+ * caller retries that case with a fresh socket, so rejecting here cannot swallow it.
+ */
+export const trackInitialSync = (sock: Pick<Socket, 'ev'>): InitialSyncWait => {
+	const pendingSyncTypes = new Set<LoginSyncType>(LOGIN_SYNC_TYPES)
+	let settled = false
+	let resolveWait: () => void = () => {}
+
+	let rejectWait: (error: Error) => void = () => {}
+
+	const promise = new Promise<void>((resolve, reject) => {
+		resolveWait = resolve
+		rejectWait = reject
+	})
+
+	// A discarded attempt (pairing handoff, logout before open) can settle this promise
+	// with no waiter left. Marking the rejection handled keeps that from surfacing as an
+	// unhandled rejection, while anyone awaiting `promise` still sees it.
+	void promise.catch(() => {})
+
+	const onHistorySet = ({ syncType }: BaileysEventMap['messaging-history.set']) => {
+		if (syncType === null || syncType === undefined || !isLoginSyncType(syncType)) {
+			return
+		}
+
+		pendingSyncTypes.delete(syncType)
+		if (pendingSyncTypes.size === 0) {
+			settle(() => resolveWait())
+		}
+	}
+
+	const onConnectionUpdate = ({ connection, lastDisconnect }: BaileysEventMap['connection.update']) => {
+		if (connection === 'close') {
+			settle(() =>
+				rejectWait(
+					new Error(`Connection closed before the initial sync completed (${describeDisconnect(lastDisconnect)})`)
+				)
+			)
+		}
+	}
+
+	const cleanup = () => {
+		sock.ev.off('messaging-history.set', onHistorySet)
+		sock.ev.off('connection.update', onConnectionUpdate)
+	}
+
+	const settle = (action: () => void) => {
+		if (settled) {
+			return
+		}
+
+		settled = true
+		cleanup()
+		action()
+	}
+
+	sock.ev.on('messaging-history.set', onHistorySet)
+	sock.ev.on('connection.update', onConnectionUpdate)
+
+	return { promise, cleanup }
 }
 
 const attemptConnect = async (config: ResolvedConfig): Promise<AttemptOutcome> => {
@@ -86,12 +190,19 @@ const attemptConnect = async (config: ResolvedConfig): Promise<AttemptOutcome> =
 	const sock = await makeWASocket({
 		auth: { creds: state.creds, keys: makeCacheableSignalKeyStore(state.keys, config.logger) },
 		waWebSocketUrl: config.socketUrl,
+		noiseCertificateRoot: {
+			publicKey: Buffer.from(process.env.NOISE_ROOT_PUBLIC_KEY ?? DEFAULT_NOISE_ROOT_PUBLIC_KEY, 'hex')
+		},
 		pushName: config.pushName,
 		logger: config.logger,
 		agent: config.agent,
 		fetchAgent: config.agent
 	})
 	sock.ev.on('creds.update', saveCreds)
+
+	// Registered before connecting so the buffered login chunks are not missed while
+	// the socket sits in AwaitingInitialSync.
+	const initialSyncWait = trackInitialSync(sock)
 
 	const result = await new Promise<AttemptResult>(resolve => {
 		let qrScanned = false
@@ -116,19 +227,17 @@ const attemptConnect = async (config: ResolvedConfig): Promise<AttemptOutcome> =
 			}
 
 			if (connection === 'close') {
-				const reason = getDisconnectReason(lastDisconnect)
-				if (reason === DisconnectReason.loggedOut) {
+				if (getDisconnectReason(lastDisconnect) === DisconnectReason.loggedOut) {
 					resolve({ kind: 'logged-out' })
 					return
 				}
 
-				const label = reason !== undefined ? (DisconnectReason[reason] ?? String(reason)) : 'unknown'
-				resolve({ kind: 'reconnect', reason: label })
+				resolve({ kind: 'reconnect', reason: describeDisconnect(lastDisconnect) })
 			}
 		})
 	})
 
-	return { sock, saveCreds, result }
+	return { sock, saveCreds, result, initialSyncWait }
 }
 
 const safeEnd = async (sock: Socket): Promise<void> => {
@@ -174,11 +283,27 @@ const openConnection = async (
 	config: ResolvedConfig
 ): Promise<{ sock: Socket; saveCreds: () => Promise<void>; meJid: string; meLid?: string }> => {
 	for (;;) {
-		const { sock, saveCreds, result } = await attemptConnect(config)
+		const { sock, saveCreds, result, initialSyncWait } = await attemptConnect(config)
 
 		if (result.kind === 'open') {
+			// Socket open is not client ready. WA Web holds the composer through the
+			// initial sync, and the mock phone replaces the primary Signal session
+			// with every login history chunk, so a message sent before the last
+			// chunk is decrypted encrypts the own-device copy against a session the
+			// phone side has already replaced and the server rejects the stanza.
+			try {
+				await initialSyncWait.promise
+			} catch (error) {
+				await safeEnd(sock)
+				throw error
+			} finally {
+				initialSyncWait.cleanup()
+			}
+
 			return { sock, saveCreds, meJid: result.meJid, meLid: result.meLid }
 		}
+
+		initialSyncWait.cleanup()
 
 		await safeEnd(sock)
 
