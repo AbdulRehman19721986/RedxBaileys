@@ -1,4 +1,30 @@
-import { BufferJSON } from '../../Utils/generics'
+import { jest } from '@jest/globals'
+import { BufferJSON, fetchLatestWaWebVersion, runDetached } from '../../Utils/generics'
+
+describe('fetchLatestWaWebVersion', () => {
+	const customHeaders: Record<string, HeadersInit> = {
+		record: { 'User-Agent': 'custom-agent' },
+		tuples: [['User-Agent', 'custom-agent']],
+		Headers: new Headers({ 'User-Agent': 'custom-agent' })
+	}
+
+	afterEach(() => {
+		jest.restoreAllMocks()
+	})
+
+	it.each(Object.entries(customHeaders))('merges custom headers supplied as %s', async (_, headers) => {
+		const fetchSpy = jest.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('{"client_revision":12345}'))
+
+		await expect(fetchLatestWaWebVersion({ headers })).resolves.toEqual({
+			version: [2, 3000, 12345],
+			isLatest: true
+		})
+
+		const requestHeaders = new Headers(fetchSpy.mock.calls[0]?.[1]?.headers)
+		expect(requestHeaders.get('user-agent')).toBe('custom-agent')
+		expect(requestHeaders.get('sec-fetch-site')).toBe('none')
+	})
+})
 
 describe('BufferJSON', () => {
 	const originalObject = {
@@ -66,5 +92,66 @@ describe('BufferJSON', () => {
 	it('should correctly handle an empty object', () => {
 		const revived = JSON.parse('{}', BufferJSON.reviver)
 		expect(revived).toEqual({})
+	})
+})
+
+describe('runDetached', () => {
+	const delay = (ms: number) => new Promise<void>(r => setTimeout(r, ms))
+
+	it('schedules work on a microtask so the caller tick is not blocked', async () => {
+		// Pre-fix `runDetached` called `work()` inline, so even an `async`
+		// work function ran its synchronous prologue in the caller's tick.
+		// Post-fix it goes through `Promise.resolve().then(work)`, which
+		// defers ALL of `work` (including the sync prologue) to a
+		// microtask. The marker below records observation order: the
+		// caller's "after runDetached" line must observe its own
+		// synchronous statement BEFORE work's prologue runs.
+		const order: string[] = []
+		const logger = { error: () => {} }
+
+		runDetached(async () => {
+			order.push('work-prologue')
+			await delay(0)
+			order.push('work-after-await')
+		}, logger)
+
+		// Synchronous: runs immediately after `runDetached` returns. Must
+		// land in `order` BEFORE the work's prologue (which is now
+		// microtask-scheduled).
+		order.push('caller-sync')
+
+		await delay(20)
+
+		expect(order[0]).toBe('caller-sync')
+		expect(order).toContain('work-prologue')
+		expect(order).toContain('work-after-await')
+	})
+
+	it('logs the actual rejection even when context carries a colliding `err` key', async () => {
+		// Stage 9 round 2 fix: the logger payload spreads `context` BEFORE
+		// `err` so a caller-supplied `context.err` (e.g. a previous failure
+		// they're carrying through) can't shadow the actual exception that
+		// just fired. Pre-fix the order was `{ err, ...context }` which
+		// would let `context.err` overwrite the real one in the log.
+		const errorCalls: Array<{ obj: unknown; msg?: string }> = []
+		const logger = { error: (obj: unknown, msg?: string) => errorCalls.push({ obj, msg }) }
+
+		runDetached(
+			async () => {
+				throw new Error('actual-detached-failure')
+			},
+			logger,
+			{ op: 'unit-test', err: 'caller-supplied-misleading-value' }
+		)
+
+		// Detached rejection lands on a microtask later.
+		await delay(10)
+
+		expect(errorCalls).toHaveLength(1)
+		const payload = errorCalls[0]!.obj as { op: string; err: unknown }
+		expect(payload.op).toBe('unit-test')
+		// The REAL Error must win — not the caller's misleading string.
+		expect(payload.err).toBeInstanceOf(Error)
+		expect((payload.err as Error).message).toBe('actual-detached-failure')
 	})
 })
