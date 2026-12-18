@@ -5,7 +5,7 @@ import type { WAMessage } from '../../Types'
 import type { SignalRepositoryWithLIDStore } from '../../Types/Signal'
 import { decryptMessageNode } from '../../Utils/decode-wa-message'
 import { decryptMessageEdit, isEncryptedMessageEdit } from '../../Utils/decrypt-message-edit'
-import { processMessage } from '../../Utils/process-message'
+import { cleanMessage, processMessage } from '../../Utils/process-message'
 import { jidNormalizedUser } from '../../WABinary'
 
 const createHmacKey = (data: Uint8Array, key: Uint8Array = Buffer.alloc(32)): Buffer =>
@@ -157,126 +157,31 @@ describe('encrypted WhatsApp MESSAGE_EDIT', () => {
 		expect(decoded.fullMessage.message?.messageContextInfo?.deviceListMetadataVersion).toBe(2)
 	})
 
-	it('preserves the actual external editor when a group member edits a message sent by this bot (including LID addressing)', async () => {
-		const meId = '999999999@s.whatsapp.net'
-		const editorLid = '123450099@lid'
-		const editorPn = '123450099@s.whatsapp.net'
-		const editorUser = jidNormalizedUser(editorPn)
-		const originalSenderJid = jidNormalizedUser(meId)
-		const editText = 'Member edited a bot-authored group message'
+	// WhatsApp only lets the author edit a message (WAWebProcessEncryptedMessageEditMsgs rejects any other
+	// editor). The target key in the envelope is in the editor's perspective, so `fromMe: true` there means
+	// "the editor's own message".
+	const encryptEdit = (originalSender: string, editor: string, text: string) => {
 		const editPlaintext = proto.Message.encode({
 			protocolMessage: {
 				type: proto.Message.ProtocolMessage.Type.MESSAGE_EDIT,
 				key: { id: originalId, fromMe: true },
-				editedMessage: { conversation: editText },
+				editedMessage: { conversation: text },
 				timestampMs: 1700000002000
 			}
 		}).finish()
 		const info = Buffer.concat([
 			Buffer.from(originalId),
-			Buffer.from(originalSenderJid),
-			Buffer.from(editorUser),
+			Buffer.from(jidNormalizedUser(originalSender)),
+			Buffer.from(jidNormalizedUser(editor)),
 			Buffer.from('Message Edit'),
 			new Uint8Array([1])
 		])
 		const derived = createHmacKey(info, createHmacKey(secret))
 		const editCipher = createCipheriv('aes-256-gcm', derived, iv)
-		const payload = Buffer.concat([editCipher.update(editPlaintext), editCipher.final(), editCipher.getAuthTag()])
-		const envelope: WAMessage = {
-			key: {
-				remoteJid: groupJid,
-				fromMe: false,
-				id: 'external-editor-envelope',
-				participant: editorLid,
-				participantAlt: editorPn
-			},
-			message: {
-				secretEncryptedMessage: {
-					secretEncType: proto.Message.SecretEncryptedMessage.SecretEncType.MESSAGE_EDIT,
-					targetMessageKey: { remoteJid: groupJid, fromMe: true, id: originalId },
-					encIv: iv,
-					encPayload: payload
-				}
-			},
-			messageTimestamp: 1700000002,
-			pushName: 'External Group Editor'
-		}
-		const events: Array<{ name: string; payload: unknown }> = []
-		const context = {
-			shouldProcessHistoryMsg: false,
-			creds: { me: { id: meId, lid: '999999999@lid' } },
-			keyStore: {},
-			ev: {
-				emit: (name: string, value: unknown) => {
-					events.push({ name, payload: value })
-					return true
-				}
-			},
-			options: {},
-			signalRepository: {},
-			getMessage: async () => ({
-				messageContextInfo: { messageSecret: secret },
-				conversation: 'Original bot-authored message'
-			})
-		} as unknown as Parameters<typeof processMessage>[1]
+		return Buffer.concat([editCipher.update(editPlaintext), editCipher.final(), editCipher.getAuthTag()])
+	}
 
-		await processMessage(envelope, context)
-		const update = events.find(event => event.name === 'messages.update')?.payload as Array<{
-			key: WAMessage['key']
-			update: { message?: proto.IMessage }
-		}>
-		expect(update).toHaveLength(1)
-		expect(update[0]!.key.fromMe).toBe(true) // target message was authored by this bot
-		expect(update[0]!.key.editActorFromMe).toBe(false) // but the editor was another group member
-		expect(update[0]!.key.editActorJid).toBe(editorUser)
-		expect(update[0]!.key.editActorPushName).toBe('External Group Editor')
-		expect(update[0]!.update.message?.editedMessage?.message?.conversation).toBe(editText)
-	})
-
-	it('decrypts an edit made by a different group participant than the original sender', async () => {
-		const editor = '123450099:7@s.whatsapp.net'
-		const originalSender = editorPn
-		const editorUser = jidNormalizedUser(editor)
-		const originalSenderUser = jidNormalizedUser(originalSender)
-		const editText = 'Edited by another group member'
-		const editPlaintext = proto.Message.encode({
-			protocolMessage: {
-				type: proto.Message.ProtocolMessage.Type.MESSAGE_EDIT,
-				key: { id: originalId, fromMe: false },
-				editedMessage: { conversation: editText },
-				timestampMs: 1700000001000
-			}
-		}).finish()
-		const info = Buffer.concat([
-			Buffer.from(originalId),
-			Buffer.from(originalSenderUser),
-			Buffer.from(editorUser),
-			Buffer.from('Message Edit'),
-			new Uint8Array([1])
-		])
-		const key0 = createHmacKey(secret)
-		const derived = createHmacKey(info, key0)
-		const editCipher = createCipheriv('aes-256-gcm', derived, iv)
-		const payload = Buffer.concat([editCipher.update(editPlaintext), editCipher.final(), editCipher.getAuthTag()])
-		const target = {
-			remoteJid: groupJid,
-			fromMe: false,
-			id: originalId,
-			participant: originalSender,
-			participantAlt: originalSender
-		}
-		const envelope: WAMessage = {
-			key: { remoteJid: groupJid, fromMe: false, id: 'edit-by-other', participant: editor, participantAlt: editor },
-			message: {
-				secretEncryptedMessage: {
-					secretEncType: proto.Message.SecretEncryptedMessage.SecretEncType.MESSAGE_EDIT,
-					targetMessageKey: target,
-					encIv: iv,
-					encPayload: payload
-				}
-			},
-			messageTimestamp: 1700000001
-		}
+	const runEdit = async (envelope: WAMessage) => {
 		const events: Array<{ name: string; payload: unknown }> = []
 		const context = {
 			shouldProcessHistoryMsg: false,
@@ -290,85 +195,85 @@ describe('encrypted WhatsApp MESSAGE_EDIT', () => {
 			},
 			options: {},
 			signalRepository: {},
-			getMessage: async () => ({
-				messageContextInfo: { messageSecret: secret },
-				conversation: 'Original message'
-			})
+			logger: process.env.DEBUG_EDIT ? P({ level: 'debug' }) : undefined,
+			getMessage: async () => ({ messageContextInfo: { messageSecret: secret }, conversation: 'Original message' })
 		} as unknown as Parameters<typeof processMessage>[1]
+		// the socket normalises keys to this account's perspective before processing (chats.ts upsertMessage)
+		cleanMessage(envelope, '999999999@s.whatsapp.net', '999999999@lid')
 		await processMessage(envelope, context)
-		const update = events.find(event => event.name === 'messages.update')?.payload as Array<{
-			update: { message?: proto.IMessage }
-		}>
-		expect(update?.[0]?.update.message?.editedMessage?.message?.conversation).toBe(editText)
-	})
-	it('hydrates missing original target author fields from getMessage before decrypting an external edit', async () => {
-		const meId = '999999999@s.whatsapp.net'
-		const editor = '123450099:7@s.whatsapp.net'
-		const editorUser = jidNormalizedUser(editor)
-		const editText = 'External member edit with incomplete target key'
-		const editPlaintext = proto.Message.encode({
-			protocolMessage: {
-				type: proto.Message.ProtocolMessage.Type.MESSAGE_EDIT,
-				key: { id: originalId, fromMe: true },
-				editedMessage: { conversation: editText },
-				timestampMs: 1700000003000
-			}
-		}).finish()
-		const info = Buffer.concat([
-			Buffer.from(originalId),
-			Buffer.from(jidNormalizedUser(meId)),
-			Buffer.from(editorUser),
-			Buffer.from('Message Edit'),
-			new Uint8Array([1])
-		])
-		const derived = createHmacKey(info, createHmacKey(secret))
-		const editCipher = createCipheriv('aes-256-gcm', derived, iv)
-		const payload = Buffer.concat([editCipher.update(editPlaintext), editCipher.final(), editCipher.getAuthTag()])
-		const envelope: WAMessage = {
-			key: { remoteJid: groupJid, fromMe: false, id: 'incomplete-target-edit', participant: editor, participantAlt: editor },
+		return events.find(event => event.name === 'messages.update')?.payload as
+			| Array<{ key: WAMessage['key']; update: { message?: proto.IMessage } }>
+			| undefined
+	}
+
+	it('reports the editor in editActor* when a group member edits their own message (LID addressing)', async () => {
+		const editorLid = '123450099@lid'
+		const editorPn = '123450099@s.whatsapp.net'
+		const editText = 'Member corrected their own message'
+		const update = await runEdit({
+			key: {
+				remoteJid: groupJid,
+				fromMe: false,
+				id: 'member-edit-envelope',
+				participant: editorLid,
+				participantAlt: editorPn
+			},
 			message: {
 				secretEncryptedMessage: {
 					secretEncType: proto.Message.SecretEncryptedMessage.SecretEncType.MESSAGE_EDIT,
-					targetMessageKey: { remoteJid: groupJid, id: originalId },
+					targetMessageKey: { remoteJid: groupJid, fromMe: true, id: originalId },
 					encIv: iv,
-					encPayload: payload
+					encPayload: encryptEdit(editorPn, editorPn, editText)
 				}
 			},
-			messageTimestamp: 1700000003,
-			pushName: 'External Member'
-		}
-		const events: Array<{ name: string; payload: unknown }> = []
-		const context = {
-			shouldProcessHistoryMsg: false,
-			creds: { me: { id: meId, lid: '999999999@lid' } },
-			keyStore: {},
-			ev: {
-				emit: (name: string, value: unknown) => {
-					events.push({ name, payload: value })
-					return true
-				}
-			},
-			options: {},
-			signalRepository: {},
-			getMessage: async (key: WAMessage['key']) => {
-				// Mirrors the bot's authoritative original-message cache hydration.
-				key.fromMe = true
-				key.participant = undefined
-				key.participantAlt = undefined
-				return { messageContextInfo: { messageSecret: secret }, conversation: 'Original bot message' }
-			}
-		} as unknown as Parameters<typeof processMessage>[1]
-
-		await processMessage(envelope, context)
-		const update = events.find(event => event.name === 'messages.update')?.payload as Array<{
-			key: WAMessage['key']
-			update: { message?: proto.IMessage }
-		}>
+			messageTimestamp: 1700000002,
+			pushName: 'Group Member'
+		})
 		expect(update).toHaveLength(1)
-		expect(update[0]!.key.fromMe).toBe(true)
-		expect(update[0]!.key.editActorFromMe).toBe(false)
-		expect(update[0]!.key.editActorJid).toBe(editorUser)
-		expect(update[0]!.update.message?.editedMessage?.message?.conversation).toBe(editText)
+		expect(update![0]!.key.id).toBe(originalId)
+		expect(update![0]!.key.fromMe).toBe(false)
+		expect(update![0]!.key.editActorFromMe).toBe(false)
+		expect(update![0]!.key.editActorJid).toBe(jidNormalizedUser(editorPn))
+		expect(update![0]!.key.editActorPushName).toBe('Group Member')
+		expect(update![0]!.update.message?.editedMessage?.message?.conversation).toBe(editText)
 	})
 
+	it('reports editActorFromMe when this account edits its own message from another device', async () => {
+		const meId = '999999999@s.whatsapp.net'
+		const update = await runEdit({
+			key: { remoteJid: groupJid, fromMe: true, id: 'own-edit-envelope', participant: meId },
+			message: {
+				secretEncryptedMessage: {
+					secretEncType: proto.Message.SecretEncryptedMessage.SecretEncType.MESSAGE_EDIT,
+					targetMessageKey: { remoteJid: groupJid, fromMe: true, id: originalId },
+					encIv: iv,
+					encPayload: encryptEdit(meId, meId, 'Edited from my phone')
+				}
+			},
+			messageTimestamp: 1700000002
+		})
+		expect(update).toHaveLength(1)
+		expect(update![0]!.key.fromMe).toBe(true)
+		expect(update![0]!.key.editActorFromMe).toBe(true)
+		expect(update![0]!.key.editActorJid).toBe(meId)
+		expect(update![0]!.update.message?.editedMessage?.message?.conversation).toBe('Edited from my phone')
+	})
+
+	it("rejects a forged edit of another member's message", async () => {
+		const author = '123450001@s.whatsapp.net'
+		const forger = '123450099@s.whatsapp.net'
+		const update = await runEdit({
+			key: { remoteJid: groupJid, fromMe: false, id: 'forged-edit-envelope', participant: forger },
+			message: {
+				secretEncryptedMessage: {
+					secretEncType: proto.Message.SecretEncryptedMessage.SecretEncType.MESSAGE_EDIT,
+					targetMessageKey: { remoteJid: groupJid, fromMe: false, id: originalId, participant: author },
+					encIv: iv,
+					encPayload: encryptEdit(author, forger, 'Forged text')
+				}
+			},
+			messageTimestamp: 1700000002
+		})
+		expect(update).toBeUndefined()
+	})
 })

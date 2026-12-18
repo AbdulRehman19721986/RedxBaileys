@@ -1,5 +1,5 @@
 import { jest } from '@jest/globals'
-import { proto } from '../../../WAProto/index.js'
+import { proto } from 'protococktail'
 import type { BaileysEventEmitter, ChatMutation, Contact } from '../../Types'
 import { LabelAssociationType } from '../../Types/LabelAssociation'
 import { processSyncAction } from '../../Utils/chat-utils'
@@ -20,18 +20,17 @@ const createMockEventEmitter = () => {
 	} as unknown as BaileysEventEmitter & { emittedEvents: typeof emittedEvents }
 }
 
-const createMockLogger = (): ILogger =>
-	({
-		warn: jest.fn(),
-		info: jest.fn(),
-		debug: jest.fn(),
-		error: jest.fn(),
-		trace: jest.fn(),
-		child: jest.fn(function (this: ILogger) {
-			return this
-		}),
-		level: 'silent'
-	}) as unknown as ILogger
+const createMockLogger = (): ILogger => ({
+	warn: jest.fn(),
+	info: jest.fn(),
+	debug: jest.fn(),
+	error: jest.fn(),
+	trace: jest.fn(),
+	child: jest.fn(function (this: ILogger) {
+		return this
+	}),
+	level: 'silent'
+})
 
 const createSyncAction = (
 	action: proto.ISyncActionValue,

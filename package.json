@@ -1,8 +1,8 @@
 {
   "name": "redxbailays-v1",
   "type": "module",
-  "version": "7.0.0-redx.2",
-  "description": "REDX-maintained Baileys WebSocket library for WhatsApp Web, with pairing, media and rich-message integration updates.",
+  "version": "7.2.4-redx.1",
+  "description": "REDX-maintained Baileys WebSocket library for WhatsApp Web (based on WhiskeySockets/Baileys 7.2.4), with REDX pairing, status, channel and media extensions.",
   "keywords": [
     "whatsapp",
     "automation",
@@ -22,8 +22,10 @@
   "main": "lib/index.js",
   "types": "lib/index.d.ts",
   "files": [
-    "lib/**/*",
-    "WAProto/**/*",
+    "lib/**/*.js",
+    "lib/**/*.d.ts",
+    "WAProto/index.js",
+    "WAProto/index.d.ts",
     "engine-requirements.js",
     "universal/**/*"
   ],
@@ -35,7 +37,7 @@
     "changelog:preview": "conventional-changelog -p angular -u",
     "changelog:update": "conventional-changelog -p angular -i CHANGELOG.md -s -r 0",
     "example": "tsx ./Example/example.ts",
-    "gen:protobuf": "sh WAProto/GenerateStatics.sh",
+    "gen:protobuf": "echo 'Protobufs come from the protococktail package: run yarn up protococktail' && exit 1",
     "format": "prettier --write \"src/**/*.{ts,js,json,md}\"",
     "lint": "tsc && eslint src --ext .js,.ts",
     "lint:fix": "npm run format && npm run lint -- --fix",
@@ -43,65 +45,70 @@
     "prepare": "npm run build",
     "preinstall": "node ./engine-requirements.js",
     "release": "release-it",
-    "test": "node --experimental-vm-modules ./node_modules/.bin/jest --testMatch '**/*.test.ts'",
-    "test:e2e": "NODE_TLS_REJECT_UNAUTHORIZED=0 node --experimental-vm-modules ./node_modules/.bin/jest --runInBand --forceExit --testMatch '**/*.test-e2e.ts'",
+    "test": "node --experimental-vm-modules node_modules/jest/bin/jest.js --testMatch '**/*.test.ts'",
+    "test:e2e": "NODE_TLS_REJECT_UNAUTHORIZED=0 node --experimental-vm-modules node_modules/jest/bin/jest.js --runInBand --forceExit --testMatch '**/*.test-e2e.ts'",
     "update:version": "tsx ./scripts/update-version.ts",
     "bench:protocol": "tsx scripts/perf-benchmark.ts",
     "build:universal": "cd universal && go build -trimpath -o ../redx-engine ./cmd/redx-engine",
-    "test:universal": "cd universal && go test ./..."
+    "test:universal": "cd universal && go test ./...",
+    "api-diff": "node scripts/redx-api-diff.mjs"
   },
   "dependencies": {
     "@cacheable/node-cache": "^1.4.0",
     "@hapi/boom": "^9.1.3",
     "async-mutex": "^0.5.0",
-    "libsignal": "^6.0.0",
+    "baileys-core": "^0.6.1",
+    "libsignal": "^7.0.1",
+    "long": "^5.2.3",
     "lru-cache": "^11.1.0",
-    "music-metadata": "^11.12.3",
-    "p-queue": "^9.0.0",
     "pino": "^9.6",
-    "protobufjs": "^7.5.6",
-    "whatsapp-rust-bridge": "0.5.4",
-    "ws": "^8.13.0"
+    "protococktail": "^3.1058448691.0",
+    "ws": "^8.21.0"
   },
   "devDependencies": {
     "@eslint/eslintrc": "^3.3.1",
     "@eslint/js": "^9.31.0",
+    "@jest/globals": "^30.5.2",
+    "@types/better-sqlite3": "^7.6.13",
     "@types/jest": "^30.0.0",
-    "@types/node": "^20.9.0",
+    "@types/node": "^20.19.40",
     "@types/ws": "^8.0.0",
-    "@typescript-eslint/eslint-plugin": "^8",
-    "@typescript-eslint/parser": "^8",
+    "@typescript-eslint/eslint-plugin": "^8.74.0",
+    "@typescript-eslint/parser": "^8.74.0",
     "@whiskeysockets/eslint-config": "^1.0.0",
+    "audio-decode": "^3.0.0",
+    "better-sqlite3": "^12.11.1",
     "conventional-changelog": "^7.1.1",
     "conventional-changelog-angular": "^8.0.0",
     "esbuild-register": "^3.6.0",
     "eslint": "^9",
     "eslint-config-prettier": "^10.1.2",
     "eslint-plugin-prettier": "^5.4.0",
-    "jest": "^30.0.5",
+    "jest": "^30.5.2",
     "jimp": "^1.6.1",
     "jiti": "^2.4.2",
     "json": "^11.0.0",
-    "link-preview-js": "^3.0.0",
+    "link-preview-js": "^4.0.4",
     "lru-cache": "^11.1.0",
     "open": "^8.4.2",
     "pino-pretty": "^13.1.1",
     "prettier": "^3.5.3",
-    "protobufjs-cli": "^1.1.3",
     "release-it": "^20.0.1",
+    "sharp": "^0.35.6",
     "ts-jest": "^29.4.0",
     "tsc-esm-fix": "^3.1.2",
     "tsx": "^4.20.3",
     "typedoc": "^0.27.9",
     "typedoc-plugin-markdown": "4.4.2",
-    "typescript": "^5.8.2"
+    "typescript": "^5.9.3"
   },
   "peerDependencies": {
-    "audio-decode": "^2.1.3",
+    "@qadeer-xtech/rich": "^1.0.0",
+    "audio-decode": "^2.1.3 || ^3.0.0 || ^4.0.0",
+    "better-sqlite3": "^11.0.0 || ^12.11.1",
     "jimp": "^1.6.1",
-    "link-preview-js": "^3.0.0",
-    "sharp": "*",
-    "@qadeer-xtech/rich": "^1.0.0"
+    "link-preview-js": "^3.0.0 || ^4.0.4",
+    "sharp": "*"
   },
   "resolutions": {
     "ajv@npm:^6.12.4": "^6.14.0",
@@ -133,7 +140,13 @@
     "yaml@npm:^2.6.1": "^2.8.4"
   },
   "peerDependenciesMeta": {
+    "@qadeer-xtech/rich": {
+      "optional": true
+    },
     "audio-decode": {
+      "optional": true
+    },
+    "better-sqlite3": {
       "optional": true
     },
     "jimp": {
@@ -142,7 +155,7 @@
     "link-preview-js": {
       "optional": true
     },
-    "@qadeer-xtech/rich": {
+    "sharp": {
       "optional": true
     }
   },

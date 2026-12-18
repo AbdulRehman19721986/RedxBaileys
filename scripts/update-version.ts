@@ -6,13 +6,16 @@
  * - src/Defaults/index.ts
  * - src/Utils/generics.ts
  *
+ * RedX is a single-package repository, so upstream's separate "legacy files at the
+ * monorepo root" step is not needed: the files above already live at the root.
+ *
  * Usage: yarn update:version
  */
 
 import { readFileSync, writeFileSync } from 'fs'
 import { dirname, join } from 'path'
 import { fileURLToPath } from 'url'
-import { fetchLatestWaWebVersion } from '../src/Utils/generics.ts'
+import { requestWaWebVersion } from '../src/Utils/wa-web-version.js'
 
 const __filename = fileURLToPath(import.meta.url)
 const __dirname = dirname(__filename)
@@ -108,14 +111,17 @@ function updateIndex(version: [number, number, number]): boolean {
 async function main() {
 	console.log('Fetching latest WhatsApp Web version...\n')
 
-	const result = await fetchLatestWaWebVersion()
-
-	if (!result.isLatest) {
-		console.error('Failed to fetch latest version:', result.error)
-		process.exit(1)
+	const { response, version } = await requestWaWebVersion()
+	if (!response.ok) {
+		throw new Error(`Failed to fetch sw.js: ${response.status} ${response.statusText}`)
 	}
 
-	console.log(`Latest version: [${result.version.join(', ')}]\n`)
+	if (!version) {
+		throw new Error('Could not find client revision in sw.js')
+	}
+	const result = { version }
+
+	console.log(`Latest version: [${version.join(', ')}]\n`)
 
 	const updates = [
 		updateBaileysVersionJson(result.version),

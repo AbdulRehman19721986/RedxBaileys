@@ -1,14 +1,22 @@
 import { jest } from '@jest/globals'
 import P from 'pino'
 import { LIDMappingStore } from '../../Signal/lid-mapping'
-import type { LIDMapping, SignalDataTypeMap, SignalKeyStoreWithTransaction } from '../../Types'
+import type {
+	LIDMapping,
+	SignalDataTypeMap,
+	SignalKeyStoreWithRecordTransaction,
+	SignalKeyStoreWithTransaction
+} from '../../Types'
 
 const HOSTED_DEVICE_ID = 99
 
-const mockKeys: jest.Mocked<SignalKeyStoreWithTransaction> = {
+const mockKeys: jest.Mocked<SignalKeyStoreWithRecordTransaction> = {
 	get: jest.fn<SignalKeyStoreWithTransaction['get']>() as any,
 	set: jest.fn<SignalKeyStoreWithTransaction['set']>(),
 	transaction: jest.fn<SignalKeyStoreWithTransaction['transaction']>(async (work: () => any) => await work()) as any,
+	transactWith: jest.fn<SignalKeyStoreWithRecordTransaction['transactWith']>(
+		async (_scope, work) => await work()
+	) as any,
 	isInTransaction: jest.fn<SignalKeyStoreWithTransaction['isInTransaction']>()
 }
 const logger = P({ level: 'silent' })
@@ -44,36 +52,42 @@ describe('LIDMappingStore', () => {
 			expect(result).toBeNull()
 		})
 	})
+
+	describe('getLIDsForPNs without USync', () => {
+		// getUSyncDevices relies on this to tell new mappings from known ones before storing
+		it('returns only locally stored mappings and never calls USync', async () => {
+			// @ts-ignore
+			mockKeys.get.mockResolvedValue({ '111': '900' })
+
+			const result = await lidMappingStore.getLIDsForPNs(['111@s.whatsapp.net', '112@s.whatsapp.net'], {
+				useUSync: false
+			})
+			expect(result).toEqual([{ pn: '111@s.whatsapp.net', lid: '900@lid' }])
+			expect(mockPnToLIDFunc).not.toHaveBeenCalled()
+		})
+	})
+
 	describe('storeLIDPNMappings', () => {
-		it('returns only newly stored mappings and makes repeated mappings a no-op', async () => {
-			mockKeys.get.mockResolvedValue({} as never)
-			const pair = { lid: '111@lid', pn: '222@s.whatsapp.net' }
-			const first = await lidMappingStore.storeLIDPNMappings([pair])
-			const second = await lidMappingStore.storeLIDPNMappings([pair])
-			expect(first).toEqual([{ pnUser: '222', lidUser: '111' }])
-			expect(second).toEqual([])
-			expect(mockKeys.set).toHaveBeenCalledTimes(1)
+		it('skips the write when every pair is already stored', async () => {
+			// @ts-ignore
+			mockKeys.get.mockResolvedValue({ '111': '900' })
+
+			await lidMappingStore.storeLIDPNMappings([{ lid: '900@lid', pn: '111@s.whatsapp.net' }])
+			expect(mockKeys.set).not.toHaveBeenCalled()
 		})
 
-		it('reports a concurrent new mapping only once', async () => {
-			const db: Record<string, string> = {}
-			const set = jest.fn(async (data: { 'lid-mapping'?: Record<string, string> }) => {
-				Object.assign(db, data['lid-mapping'] || {})
+		it('writes only the new or changed pairs', async () => {
+			// @ts-ignore
+			mockKeys.get.mockResolvedValue({ '111': '900', '112': '800' })
+
+			await lidMappingStore.storeLIDPNMappings([
+				{ lid: '900@lid', pn: '111@s.whatsapp.net' },
+				{ lid: '901@lid', pn: '112@s.whatsapp.net' },
+				{ lid: '999@lid', pn: '113@s.whatsapp.net' }
+			])
+			expect(mockKeys.set).toHaveBeenCalledWith({
+				'lid-mapping': { '112': '901', '901_reverse': '112', '113': '999', '999_reverse': '113' }
 			})
-			const keys = {
-				get: async (_type: string, ids: string[]) => {
-					await new Promise(resolve => setTimeout(resolve, 5))
-					return Object.fromEntries(ids.filter(id => id in db).map(id => [id, db[id]]))
-				},
-				set,
-				transaction: async (work: () => Promise<unknown>) => work(),
-				isInTransaction: () => false
-			} as unknown as SignalKeyStoreWithTransaction
-			const store = new LIDMappingStore(keys, logger)
-			const pair = { lid: '333@lid', pn: '444@s.whatsapp.net' }
-			const [first, second] = await Promise.all([store.storeLIDPNMappings([pair]), store.storeLIDPNMappings([pair])])
-			expect([...first, ...second]).toEqual([{ pnUser: '444', lidUser: '333' }])
-			expect(set).toHaveBeenCalledTimes(1)
 		})
 	})
 })
