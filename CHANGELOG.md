@@ -1,5 +1,24 @@
 # Changelog
 
+## 7.2.4-redx.1 — 2026-12-18
+
+Rebased RedxBaileys from upstream WhiskeySockets/Baileys 7.0.0 to 7.2.4 and re-applied the REDX layer. See MIGRATION.md before upgrading.
+
+Upstream (inherited):
+- Security fixes from 7.0.2: Noise certificate chain verification, media URL and MAC validation, link-preview SSRF protection, retry receipts only for our own messages, stanza handler isolation, libsignal log redaction, sender-key group validation.
+- 7.1/7.2: socket lifecycle (`autoConnect: false`, `connect`, `disconnect`, `destroy`), durable LID mapping store, `useSqliteAuthState` and `migrateAuthState`, message-secret store, encrypted edit/poll/event handling, Boom 408/409 for query timeouts and reused ids, 812 pre-keys.
+- Protobufs from `protococktail`, crypto/noise helpers from `baileys-core`, Signal from `libsignal` 7.
+
+REDX:
+- Kept: `REDXMINI` pairing code and welcome message, `androidPhone` default browser, macOS registration, RedX timeouts and caches, `readStatus`/`reactToStatus`/`sendStatus`, `checkStatusWA`, `makeInMemoryStore`, newsletter invite-URL helpers and poll votes, `newsletter.message` events, edit actor fields, View Once unavailable tagging, O(1) offline queue, live WA Web revision in `fetchLatestBaileysVersion`.
+- `requestPairingCode` waits for the Noise handshake and validates custom codes.
+- Ghost mode uses `globalThis.__redxGhostActiveFlag` instead of requiring a bot plugin file.
+- `makeWASocket` is typed as the Node socket; the Go engine stays opt-in through `REDX_ENGINE=go`.
+- `newsletterMetadata` returns upstream raw fields together with RedX flat fields.
+- Removed the in-repo proto generator and the update-proto workflow.
+- Added `scripts/redx-api-diff.mjs` and the RedX Mini Bot compatibility test.
+- No export of 7.0.0-redx.2 was removed (273 -> 382 exports).
+
 ## 7.0.0-redx.2 — 2026-12-01
 
 - Send a one-time REDX welcome message with the developer attribution and official channel invitation after a newly paired account completes login.

@@ -4,7 +4,7 @@
 
 <div align="center">
 
-# RedxBaileys — v7.0.0-redx.1
+# RedxBaileys — v7.2.4-redx.1
 
 **REDX-maintained Baileys WebSocket library, based on [@WhiskeySockets/Baileys](https://github.com/WhiskeySockets/Baileys).**
 
@@ -18,6 +18,23 @@ Maintained by **Abdul Rehman Rajpoot**
 
 RedxBaileys is a patched fork of the Baileys WebSocket library for WhatsApp Web.  
 It carries targeted compatibility fixes for recent WhatsApp Web protocol changes. WhatsApp may change server-side behavior without notice, so compatibility is not guaranteed for every account or message type.
+
+---
+
+## What's new in 7.2.4-redx.1
+
+RedxBaileys is now built on **upstream WhiskeySockets/Baileys 7.2.4** (it was on 7.0.0), with every REDX feature re-applied on top. That brings in about 980 upstream commits, including the 7.0.2 security fixes, the new socket lifecycle, the durable LID mapping store, SQLite auth state and protobufs from `protococktail`.
+
+What stays the same for RedX users:
+
+- Default pairing code `REDXMINI`, custom 8-character codes, and the one-time REDX welcome message after pairing.
+- `Browsers.androidPhone` default (View Once fan-out), macOS platform registration, RedX socket tuning.
+- `readStatus`, `reactToStatus`, `sendStatus`, `checkStatusWA`, `makeInMemoryStore`, newsletter invite-link helpers (`newsletterJidFromInvite`, `newsletterVotePoll`), ghost-mode receipts, `newsletter.message` events and editActor fields on edits.
+- No export of the previous release was removed (273 exports before, 382 now); `src/__tests__/RedX/bot-compat.test.ts` locks in what RedX Mini Bot uses.
+
+Read before upgrading: [MIGRATION.md](MIGRATION.md). Other docs: [ARCHITECTURE.md](ARCHITECTURE.md), [INSTALLATION.md](INSTALLATION.md), [CONFIGURATION.md](CONFIGURATION.md), [API.md](API.md), [WHATSAPP_COMPATIBILITY.md](WHATSAPP_COMPATIBILITY.md), [PERFORMANCE_REPORT.md](PERFORMANCE_REPORT.md), [SECURITY_REPORT.md](SECURITY_REPORT.md), [CHANGELOG.md](CHANGELOG.md).
+
+The sections below describe earlier REDX releases and are kept for reference.
 
 ---
 
